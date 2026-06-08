@@ -4,6 +4,7 @@ import "./globals.css";
 
 import { I18nProvider } from "@/components/I18nProvider";
 import SiteChrome from "@/components/SiteChrome";
+import ToastProvider from "@/components/ToastProvider";
 
 const lato = localFont({
   variable: "--font-lato",
@@ -66,6 +67,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-white text-gray-900">
         <I18nProvider>
           <SiteChrome>{children}</SiteChrome>
+          <ToastProvider />
         </I18nProvider>
       </body>
     </html>

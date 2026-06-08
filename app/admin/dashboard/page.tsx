@@ -5,29 +5,96 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { clientAuth } from "@/lib/firebaseClient";
 import { DATASET_CONFIG, DATASETS, LOCALES, type Dataset, type FieldConfig, type Locale } from "@/lib/dataAdmin";
+import type { AdminEntry } from "@/lib/contentApi";
 import {
   createBilingualContentEntry,
+  createContentEntry,
   deleteContentEntry,
   fetchDatasetEntries,
-  type AdminEntry,
   updateContentEntry,
-} from "@/lib/contentApi";
+} from "@/lib/adminContentApi";
 import { toIsoDateInput } from "@/lib/datetime";
+import { toastError, toastSuccess } from "@/lib/toast";
+import AdminShell, { AdminPanel } from "@/components/AdminShell";
 
 const PIN_SESSION_KEY = "navahub_pin_verified";
-
-type ApiResponse = {
-  success?: boolean;
-  message?: string;
-  error?: string;
-  item?: Record<string, unknown>;
-};
 
 function defaultValues(fields: FieldConfig[]): Record<string, string | boolean> {
   return fields.reduce<Record<string, string | boolean>>((acc, field) => {
     acc[field.key] = field.type === "boolean" ? false : "";
     return acc;
   }, {});
+}
+
+// Fields whose value is the same across languages (image, dates, numbers, links).
+// These are entered once in English and copied to the Khmer version automatically.
+function isSharedField(field: FieldConfig): boolean {
+  return (
+    field.type === "date" ||
+    field.type === "number" ||
+    field.key === "image" ||
+    field.key === "externalLink"
+  );
+}
+
+// Format a raw Firestore value for display inside a table cell.
+function formatCellValue(field: FieldConfig, raw: unknown): string {
+  if (raw == null) return "";
+  if (field.type === "date") return toIsoDateInput(raw);
+  if (field.type === "boolean") return raw === true ? "Yes" : "No";
+  if (field.type === "string-array") return Array.isArray(raw) ? raw.join(", ") : "";
+  if (typeof raw === "number") return String(raw);
+  return typeof raw === "string" ? raw : String(raw);
+}
+
+function FieldInputs({
+  fields,
+  values,
+  onChange,
+  required = true,
+}: {
+  fields: FieldConfig[];
+  values: Record<string, string | boolean>;
+  onChange: (key: string, value: string | boolean) => void;
+  required?: boolean;
+}) {
+  return (
+    <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+      {fields.map((field) => (
+        <label key={field.key} className={`space-y-1.5 ${field.key === "description" ? "sm:col-span-2" : ""}`}>
+          <span className="text-sm font-medium text-neutral-700">{field.label}</span>
+          {field.type === "boolean" ? (
+            <div className="flex h-[42px] items-center rounded-xl border border-neutral-300 bg-white px-3">
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border border-neutral-300 accent-[#DA291C]"
+                checked={Boolean(values[field.key])}
+                onChange={(event) => onChange(field.key, event.target.checked)}
+              />
+            </div>
+          ) : field.key === "description" ? (
+            <textarea
+              required={required && field.required}
+              value={String(values[field.key] ?? "")}
+              placeholder={field.placeholder}
+              onChange={(event) => onChange(field.key, event.target.value)}
+              rows={5}
+              className="w-full resize-y rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
+            />
+          ) : (
+            <input
+              type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+              required={required && field.required}
+              value={String(values[field.key] ?? "")}
+              placeholder={field.placeholder}
+              onChange={(event) => onChange(field.key, event.target.value)}
+              className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
+            />
+          )}
+        </label>
+      ))}
+    </div>
+  );
 }
 
 export default function AdminDashboardPage() {
@@ -40,22 +107,38 @@ export default function AdminDashboardPage() {
   const [entries, setEntries] = useState<AdminEntry[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "form">("list");
-  const [createStep, setCreateStep] = useState<1 | 2>(1);
-  const [enDraftValues, setEnDraftValues] = useState<Record<string, string | boolean> | null>(null);
-  const [kmDraftValues, setKmDraftValues] = useState<Record<string, string | boolean> | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<ApiResponse | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminEntry | null>(null);
   const [values, setValues] = useState<Record<string, string | boolean>>(() =>
     defaultValues(DATASET_CONFIG.projects),
   );
+  // Optional Khmer version when creating/editing an entry in English.
+  const [addKhmer, setAddKhmer] = useState(false);
+  const [kmValues, setKmValues] = useState<Record<string, string | boolean>>(() =>
+    defaultValues(DATASET_CONFIG.projects),
+  );
+  // Doc id of the existing Khmer translation when editing (null = none yet → will create).
+  const [kmDocId, setKmDocId] = useState<string | null>(null);
 
   const fields = useMemo(() => DATASET_CONFIG[dataset], [dataset]);
   const selectedEntry = useMemo(
     () => entries.find((entry) => entry.docId === selectedDocId) ?? null,
     [entries, selectedDocId],
   );
+  // True when the Khmer field set is being managed alongside the English one.
+  const khmerActive = locale === "en" && addKhmer;
+  // Khmer only needs the translatable fields — shared ones reuse the English value.
+  const khmerFields = useMemo(() => fields.filter((field) => !isSharedField(field)), [fields]);
+  // Columns shown in the records table, per dataset (only those that exist).
+  const tableColumns = useMemo(() => {
+    const columnKeys: Record<string, string[]> = {
+      projects: ["title", "event", "team", "externalLink"],
+      events: ["title", "date", "location"],
+    };
+    const keys = columnKeys[dataset] ?? ["title"];
+    return fields.filter((field) => keys.includes(field.key));
+  }, [fields, dataset]);
 
   /* ── Auth guard ─────────────────────────────────────────────────────────── */
   useEffect(() => {
@@ -80,36 +163,49 @@ export default function AdminDashboardPage() {
     setDataset(next);
     setSelectedDocId(null);
     setViewMode("list");
-    setCreateStep(1);
-    setEnDraftValues(null);
-    setKmDraftValues(null);
-    setFeedback(null);
   }
 
   function updateValue(key: string, value: string | boolean) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
 
+  function updateKmValue(key: string, value: string | boolean) {
+    setKmValues((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function resetForm(activeFields: FieldConfig[]) {
+    setValues(defaultValues(activeFields));
+    setKmValues(defaultValues(activeFields));
+    setAddKhmer(false);
+    setKmDocId(null);
+  }
+
+  // Toggle the Khmer field set. When editing, load the existing Khmer
+  // translation for this entry (or prepare a fresh one to add).
+  async function handleToggleKhmer(checked: boolean) {
+    setAddKhmer(checked);
+    if (!checked || !user || !selectedEntry) {
+      setKmDocId(null);
+      setKmValues(defaultValues(fields));
+      return;
+    }
+    try {
+      const kmEntries = await fetchDatasetEntries(user, dataset, "km");
+      const counterpart = kmEntries.find((e) => e.id === selectedEntry.id);
+      if (counterpart) {
+        setKmDocId(counterpart.docId);
+        setKmValues(valuesFromEntry(counterpart, fields));
+      } else {
+        setKmDocId(null);
+        setKmValues(defaultValues(fields));
+      }
+    } catch {
+      toastError("Failed to load the Khmer version.");
+    }
+  }
+
   function valuesFromEntry(entry: AdminEntry, activeFields: FieldConfig[]) {
     return activeFields.reduce<Record<string, string | boolean>>((acc, field) => {
-      if (field.key === "eventDate") {
-        if (entry.values.startsAt != null) {
-          acc[field.key] = toIsoDateInput(entry.values.startsAt);
-          return acc;
-        }
-        const rawYear = entry.values.year;
-        const rawMonth = entry.values.month;
-        const rawDay = entry.values.day;
-        if (typeof rawYear === "string" && typeof rawMonth === "string" && typeof rawDay === "string") {
-          const monthIdx = new Date(`${rawMonth} 01, ${rawYear}`).getMonth() + 1;
-          const normalizedMonth = String(monthIdx).padStart(2, "0");
-          const normalizedDay = String(rawDay).padStart(2, "0");
-          acc[field.key] = `${rawYear}-${normalizedMonth}-${normalizedDay}`;
-        } else {
-          acc[field.key] = "";
-        }
-        return acc;
-      }
       const raw = entry.values[field.key];
       if (field.type === "date") {
         acc[field.key] = toIsoDateInput(raw);
@@ -126,108 +222,110 @@ export default function AdminDashboardPage() {
     }, {});
   }
 
-  async function loadEntries(activeDataset: Dataset, activeLocale: Locale) {
+  async function loadEntries(activeDataset: Dataset, activeLocale: Locale, activeUser = user) {
+    if (!activeUser) return;
     setLoading(true);
     try {
-      const rows = await fetchDatasetEntries(activeDataset, activeLocale);
+      const rows = await fetchDatasetEntries(activeUser, activeDataset, activeLocale);
       setEntries(rows);
     } catch {
       setEntries([]);
-      setFeedback({ error: "Failed to load data from Firestore." });
+      toastError("Failed to load data from Firestore.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadEntries(dataset, locale);
-    setValues(defaultValues(fields));
+    if (!user) return;
+    void loadEntries(dataset, locale, user);
+    resetForm(fields);
     setViewMode("list");
-    setCreateStep(1);
-    setEnDraftValues(null);
-    setKmDraftValues(null);
-  }, [dataset, locale, fields]);
+  }, [dataset, locale, fields, user]);
 
   useEffect(() => {
     if (!selectedEntry) return;
     setValues(valuesFromEntry(selectedEntry, fields));
+    // Opening an entry starts with Khmer off until explicitly toggled.
+    setAddKhmer(false);
+    setKmDocId(null);
+    setKmValues(defaultValues(fields));
   }, [selectedEntry, fields]);
 
-  function switchCreateStep(nextStep: 1 | 2) {
-    if (selectedDocId) return;
-    if (nextStep === 1) {
-      setKmDraftValues(values);
-      setValues(enDraftValues ?? defaultValues(fields));
-      setCreateStep(1);
-      return;
+  // Keep language-neutral fields (image, date, external link, numbers) identical
+  // across locales by pushing the English values onto the Khmer counterpart doc.
+  // Returns true if a Khmer counterpart existed and was updated.
+  async function syncSharedFieldsToKhmer(activeUser: User, entryId: number, enValues: Record<string, string | boolean>) {
+    const kmEntries = await fetchDatasetEntries(activeUser, dataset, "km");
+    const counterpart = kmEntries.find((e) => e.id === entryId);
+    if (!counterpart) return false;
+    const kmFull = valuesFromEntry(counterpart, fields);
+    for (const field of fields) {
+      if (isSharedField(field)) kmFull[field.key] = enValues[field.key];
     }
-    if (!enDraftValues) {
-      setFeedback({ error: "Please complete English first before Khmer." });
-      return;
-    }
-    setEnDraftValues(values);
-    setValues(kmDraftValues ?? defaultValues(fields));
-    setCreateStep(2);
+    await updateContentEntry(activeUser, { dataset, docId: counterpart.docId, values: kmFull });
+    return true;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!user) return;
     setSubmitting(true);
-    setFeedback(null);
     try {
-      if (selectedDocId) {
-        await updateContentEntry({ dataset, docId: selectedDocId, values });
-        setFeedback({
-          success: true,
-          message:
-            dataset === "upcomingEvents"
-              ? "Upcoming event updated."
-              : `Updated ${dataset} item.`,
-        });
-      } else {
-        if (createStep === 1) {
-          setEnDraftValues(values);
-          setValues(kmDraftValues ?? defaultValues(fields));
-          setCreateStep(2);
-          setFeedback({ success: true, message: "Step 1 (English) saved. Please complete Step 2 (Khmer)." });
-          return;
-        }
-        if (!enDraftValues) throw new Error("English data is missing. Please start from Step 1.");
-        const result = await createBilingualContentEntry({ dataset, enValues: enDraftValues, kmValues: values });
-        setFeedback({
-          success: true,
-          message:
-            dataset === "upcomingEvents"
-              ? "Created bilingual upcoming events."
-              : `Created bilingual ${dataset} item.`,
-        });
+      // Shared fields (image, date, …) are entered once in English; copy them to Khmer.
+      const mergedKmValues = { ...kmValues };
+      for (const field of fields) {
+        if (isSharedField(field)) mergedKmValues[field.key] = values[field.key];
       }
-      await loadEntries(dataset, locale);
+
+      if (selectedDocId) {
+        await updateContentEntry(user, { dataset, docId: selectedDocId, values });
+        if (khmerActive) {
+          if (kmDocId) {
+            // Existing Khmer translation → update it.
+            await updateContentEntry(user, { dataset, docId: kmDocId, values: mergedKmValues });
+          } else if (selectedEntry) {
+            // No Khmer translation yet → create one sharing this entry's id.
+            await createContentEntry(user, { dataset, locale: "km", values: mergedKmValues, id: selectedEntry.id });
+          }
+          toastSuccess(`Updated ${dataset} item (EN + KH).`);
+        } else {
+          // Even without editing Khmer, keep the shared fields in sync with the English record.
+          const synced = locale === "en" && selectedEntry
+            ? await syncSharedFieldsToKhmer(user, selectedEntry.id, values)
+            : false;
+          toastSuccess(synced ? `Updated ${dataset} item (Khmer kept in sync).` : `Updated ${dataset} item.`);
+        }
+      } else if (khmerActive) {
+        await createBilingualContentEntry(user, { dataset, enValues: values, kmValues: mergedKmValues });
+        toastSuccess(`Created ${dataset} item (EN + KH).`);
+      } else {
+        await createContentEntry(user, { dataset, locale, values });
+        toastSuccess(`Created ${dataset} item (${locale.toUpperCase()}).`);
+      }
+      await loadEntries(dataset, locale, user);
       setSelectedDocId(null);
-      setValues(defaultValues(fields));
-      setCreateStep(1);
-      setEnDraftValues(null);
-      setKmDraftValues(null);
+      resetForm(fields);
       setViewMode("list");
     } catch (error) {
-      setFeedback({ error: error instanceof Error ? error.message : "Request failed. Please try again." });
+      toastError(error instanceof Error ? error.message : "Request failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleDelete(docId: string) {
-    setFeedback(null);
+    if (!user) return;
     try {
-      await deleteContentEntry(dataset, docId);
-      await loadEntries(dataset, locale);
+      await deleteContentEntry(user, dataset, docId);
+      await loadEntries(dataset, locale, user);
       if (selectedDocId === docId) {
         setSelectedDocId(null);
-        setValues(defaultValues(fields));
+        resetForm(fields);
       }
-      setFeedback({ success: true, message: "Record deleted." });
+      toastSuccess("Record deleted.");
     } catch (error) {
-      setFeedback({ error: error instanceof Error ? error.message : "Delete failed." });
+      toastError(error instanceof Error ? error.message : "Delete failed.");
     }
   }
 
@@ -240,24 +338,30 @@ export default function AdminDashboardPage() {
   /* ── Loading state ──────────────────────────────────────────────────────── */
   if (checking) {
     return (
-      <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-[#DA291C] border-t-transparent animate-spin" />
+      <div className="flex h-dvh items-center justify-center bg-[#f4f4f5]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#DA291C] border-t-transparent" />
       </div>
     );
   }
 
   /* ── Dashboard UI ───────────────────────────────────────────────────────── */
   return (
-    <main className="min-h-screen bg-neutral-50 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-7xl">
-        {/* Combined box: sidebar + main */}
-        <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden">
-          <div className="grid lg:grid-cols-[220px_1fr]">
-            {/* Sidebar */}
-            <aside className="border-b border-neutral-200 lg:border-b-0 lg:border-r p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Datasets</p>
-              <h2 className="mt-1 text-lg font-semibold text-neutral-900">Choose Section</h2>
-              <div className="mt-4 space-y-2">
+    <AdminShell
+      title="Content Manager"
+      subtitle="Manage projects and events"
+      user={user}
+      onSignOut={() => void handleSignOut()}
+    >
+      <AdminPanel>
+        <div className="grid h-full min-h-0 lg:grid-cols-[240px_1fr]">
+          {/* Sidebar */}
+          <aside className="flex min-h-0 flex-col border-b border-neutral-200 lg:border-b-0 lg:border-r">
+            <div className="shrink-0 border-b border-neutral-100 px-5 py-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Datasets</p>
+              <h2 className="mt-0.5 text-sm font-semibold text-neutral-900">Choose Section</h2>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="space-y-2">
                 {DATASETS.map((item) => {
                   const isActive = item === dataset;
                   return (
@@ -278,249 +382,258 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="mt-6 border-t border-neutral-200 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500 mb-2">Tools</p>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Tools</p>
                 <button
                   type="button"
                   onClick={() => router.push("/admin/dashboard/forms")}
-                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-neutral-700 hover:border-neutral-300 hover:bg-neutral-50 transition"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50"
                 >
-                  📋 Form Builder
-                </button>
-              </div>
-            </aside>
-
-            {/* Main */}
-            <section className="p-6 sm:p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Current Dataset</p>
-          <p className="mt-1 text-lg font-semibold capitalize text-neutral-900">{dataset}</p>
-          <p className="mt-1 text-sm text-neutral-600">
-            View, create, edit, and delete records for <code>{dataset}</code>.
-          </p>
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5">
-              <span className="text-sm font-medium text-neutral-700">Locale</span>
-              <select
-                className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
-                value={locale}
-                onChange={(event) => {
-                  setLocale(event.target.value as Locale);
-                  setSelectedDocId(null);
-                  setViewMode("list");
-                  setCreateStep(1);
-                  setEnDraftValues(null);
-                  setKmDraftValues(null);
-                }}
-              >
-                {LOCALES.map((item) => (
-                  <option key={item} value={item}>{item}</option>
-                ))}
-              </select>
-            </label>
-
-            <div className="flex items-end justify-start sm:justify-end">
-              <div className="inline-flex rounded-xl border border-neutral-300 bg-white p-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setViewMode("form");
-                    setSelectedDocId(null);
-                    setValues(defaultValues(fields));
-                    setCreateStep(1);
-                    setEnDraftValues(null);
-                    setKmDraftValues(null);
-                    setFeedback(null);
-                  }}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                    viewMode === "form" ? "bg-[#DA291C] text-white" : "text-neutral-700 hover:bg-neutral-100"
-                  }`}
-                >
-                  Add New Data
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setViewMode("list");
-                    setSelectedDocId(null);
-                    setValues(defaultValues(fields));
-                    setCreateStep(1);
-                    setEnDraftValues(null);
-                    setKmDraftValues(null);
-                    setFeedback(null);
-                  }}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                    viewMode === "list" ? "bg-[#DA291C] text-white" : "text-neutral-700 hover:bg-neutral-100"
-                  }`}
-                >
-                  Data List
+                  Form Builder
                 </button>
               </div>
             </div>
-          </div>
+          </aside>
 
-          <div className="mt-4">
-            <p className="text-xs font-medium text-neutral-500">
-              {viewMode === "list"
-                ? "Showing list view. Select a record to edit or delete."
-                : "Showing add/edit form view."}
-            </p>
-          </div>
-
-          {/* List view */}
-          {viewMode === "list" ? (
-            <div className="mt-8 rounded-2xl border border-neutral-200 bg-neutral-50 p-4 sm:p-5">
-              <h3 className="text-sm font-semibold text-neutral-800">Records</h3>
-              <div className="mt-3 max-h-[620px] space-y-2 overflow-auto pr-1">
-                {loading ? <p className="text-sm text-neutral-500">Loading...</p> : null}
-                {!loading && entries.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-neutral-300 bg-white p-3 text-sm text-neutral-500">
-                    No records found for this dataset and locale.
+          {/* Main */}
+          <section className="flex min-h-0 flex-col">
+            <div className="shrink-0 border-b border-neutral-100 px-5 py-4 sm:px-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Current Dataset</p>
+                  <p className="mt-0.5 text-base font-semibold capitalize text-neutral-900">{dataset}</p>
+                  <p className="mt-0.5 text-sm text-neutral-500">
+                    View, create, edit, and delete records for <code className="text-neutral-700">{dataset}</code>.
                   </p>
-                ) : null}
-                {entries.map((entry) => (
-                  <div
-                    key={entry.docId}
-                    className={`rounded-xl border bg-white p-3 transition ${
-                      selectedDocId === entry.docId
-                        ? "border-[#DA291C]/60 shadow-[0_0_0_2px_rgba(218,41,28,0.08)]"
-                        : "border-neutral-200 hover:border-neutral-300"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => { setSelectedDocId(entry.docId); setViewMode("form"); }}
-                        className="text-left text-sm font-semibold text-neutral-900 transition hover:text-[#DA291C]"
+                </div>
+
+                <div className="inline-flex shrink-0 items-stretch overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50/80 shadow-sm">
+                  <label className="flex items-center gap-2.5 border-r border-neutral-200 px-3.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">
+                      Locale
+                    </span>
+                    <div className="relative">
+                      <select
+                        className="h-10 min-w-[4.5rem] cursor-pointer appearance-none border-0 bg-transparent py-0 pl-0 pr-6 text-sm font-semibold text-neutral-900 outline-none focus:ring-0"
+                        value={locale}
+                        onChange={(event) => {
+                          setLocale(event.target.value as Locale);
+                          setSelectedDocId(null);
+                          setViewMode("list");
+                        }}
                       >
-                        {String(entry.values.title ?? entry.values.event ?? "Untitled")}
-                      </button>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => { setSelectedDocId(entry.docId); setViewMode("form"); }}
-                          className="text-xs font-medium text-neutral-600 hover:text-neutral-800"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDelete(entry)}
-                          className="text-xs font-medium text-red-600 hover:text-red-700"
-                        >
-                          Delete
-                        </button>
-                      </div>
+                        {LOCALES.map((item) => (
+                          <option key={item} value={item}>{item.toUpperCase()}</option>
+                        ))}
+                      </select>
+                      <svg
+                        className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        aria-hidden
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                      </svg>
                     </div>
+                  </label>
+
+                  <div className="flex items-center gap-1 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode("form");
+                        setSelectedDocId(null);
+                        resetForm(fields);
+                      }}
+                      className={`h-8 rounded-lg px-4 text-sm font-medium transition ${
+                        viewMode === "form"
+                          ? "bg-[#DA291C] text-white shadow-sm"
+                          : "text-neutral-600 hover:bg-white hover:text-neutral-900"
+                      }`}
+                    >
+                      Add New
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode("list");
+                        setSelectedDocId(null);
+                        resetForm(fields);
+                      }}
+                      className={`h-8 rounded-lg px-4 text-sm font-medium transition ${
+                        viewMode === "list"
+                          ? "bg-[#DA291C] text-white shadow-sm"
+                          : "text-neutral-600 hover:bg-white hover:text-neutral-900"
+                      }`}
+                    >
+                      Data List
+                    </button>
                   </div>
-                ))}
+                </div>
               </div>
             </div>
-          ) : (
-            /* Form view */
-            <form className="mt-8 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5" onSubmit={handleSubmit}>
-              <div className="mb-4 border-b border-neutral-200 pb-3">
-                <h3 className="text-sm font-semibold text-neutral-800">{selectedDocId ? "Edit Entry" : "Create Entry"}</h3>
-                <p className="mt-1 text-xs text-neutral-500">
-                  {selectedDocId
-                    ? "Selected record loaded in form."
-                    : createStep === 1
-                      ? "Step 1 of 2: Enter English content."
-                      : "Step 2 of 2: Enter Khmer content."}
-                </p>
-              </div>
-              {!selectedDocId ? (
-                <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-medium text-neutral-700">
-                  {createStep === 1 ? "Current step: English" : "Current step: Khmer"}
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+              {viewMode === "list" ? (
+                <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+                  <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
+                    <h3 className="text-sm font-semibold text-neutral-800">Records</h3>
+                    <span className="text-xs text-neutral-500">{entries.length} total</span>
+                  </div>
+                  {loading ? (
+                    <p className="p-6 text-sm text-neutral-500">Loading...</p>
+                  ) : entries.length === 0 ? (
+                    <p className="m-4 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-6 text-center text-sm text-neutral-500">
+                      No records found for this dataset and locale.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left">
+                        <thead>
+                          <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                            {tableColumns.map((f) => (
+                              <th key={f.key} className="whitespace-nowrap px-4 py-3">{f.label}</th>
+                            ))}
+                            <th className="whitespace-nowrap px-4 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-neutral-100">
+                          {entries.map((entry) => (
+                            <tr
+                              key={entry.docId}
+                              onClick={() => { setSelectedDocId(entry.docId); setViewMode("form"); }}
+                              className={`cursor-pointer align-top transition hover:bg-neutral-50 ${
+                                selectedDocId === entry.docId ? "bg-[#DA291C]/[0.03]" : "bg-white"
+                              }`}
+                            >
+                              {tableColumns.map((f) => (
+                                <td key={f.key} className="px-4 py-3 text-sm text-neutral-700">
+                                  {f.key === "externalLink" && entry.values.externalLink ? (
+                                    <a
+                                      href={String(entry.values.externalLink)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="line-clamp-1 block max-w-[220px] text-[#DA291C] underline hover:text-[#A51414]"
+                                    >
+                                      {String(entry.values.externalLink)}
+                                    </a>
+                                  ) : (
+                                    <span className="line-clamp-2 block max-w-[220px] break-words">
+                                      {formatCellValue(f, entry.values[f.key]) || "—"}
+                                    </span>
+                                  )}
+                                </td>
+                              ))}
+                              <td className="px-4 py-3">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); setSelectedDocId(entry.docId); setViewMode("form"); }}
+                                    className="rounded-lg bg-neutral-100 px-3 py-1.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-200"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); setPendingDelete(entry); }}
+                                    className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
-              ) : null}
-              {!selectedDocId ? (
-                <div className="mb-4 inline-flex rounded-xl border border-neutral-300 bg-white p-1">
-                  <button
-                    type="button"
-                    onClick={() => switchCreateStep(1)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                      createStep === 1 ? "bg-[#DA291C] text-white" : "text-neutral-700 hover:bg-neutral-100"
-                    }`}
-                  >
-                    English
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchCreateStep(2)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                      createStep === 2 ? "bg-[#DA291C] text-white" : "text-neutral-700 hover:bg-neutral-100"
-                    }`}
-                  >
-                    Khmer
-                  </button>
-                </div>
-              ) : null}
-              <div className="grid gap-4 sm:grid-cols-2">
-                {fields.map((field) => (
-                  <label key={field.key} className="space-y-1.5">
-                    <span className="text-sm font-medium text-neutral-700">{field.label}</span>
-                    {field.type === "boolean" ? (
-                      <div className="flex h-[42px] items-center rounded-xl border border-neutral-300 bg-white px-3">
+              ) : (
+                <form className="rounded-2xl border border-neutral-200 bg-white" onSubmit={handleSubmit}>
+                  <div className="border-b border-neutral-200 px-4 py-4 sm:px-5">
+                    <h3 className="text-sm font-semibold text-neutral-800">{selectedDocId ? "Edit Entry" : "Create Entry"}</h3>
+                    <p className="mt-1 text-xs text-neutral-500">
+                      {khmerActive
+                        ? "Fill in both the English and Khmer versions below."
+                        : selectedDocId
+                          ? `Editing ${locale.toUpperCase()} record.`
+                          : `New content will be saved in ${locale.toUpperCase()} only. Switch locale above to post in another language.`}
+                    </p>
+                  </div>
+
+                  {/* English / current-locale fields */}
+                  {khmerActive && (
+                    <div className="px-4 pt-4 sm:px-5">
+                      <span className="inline-flex items-center gap-2 rounded-lg bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-600">
+                        🇬🇧 English
+                      </span>
+                    </div>
+                  )}
+                  <FieldInputs fields={fields} values={values} onChange={updateValue} />
+
+                  {/* Optional Khmer version (when creating or editing an English entry) */}
+                  {locale === "en" && (
+                    <div className="border-t border-neutral-200 px-4 py-4 sm:px-5">
+                      <label className="flex cursor-pointer items-center gap-2.5">
                         <input
                           type="checkbox"
-                          className="h-5 w-5 rounded border border-neutral-300 accent-[#DA291C]"
-                          checked={Boolean(values[field.key])}
-                          onChange={(event) => updateValue(field.key, event.target.checked)}
+                          className="h-4 w-4 rounded border-neutral-300 accent-[#DA291C]"
+                          checked={addKhmer}
+                          onChange={(event) => void handleToggleKhmer(event.target.checked)}
                         />
+                        <span className="text-sm font-medium text-neutral-700">
+                          {selectedDocId ? "Also add / edit the Khmer (ខ្មែរ) version" : "Also add Khmer (ខ្មែរ) version"}
+                        </span>
+                      </label>
+                      <p className="mt-1 pl-6 text-xs text-neutral-500">
+                        {selectedDocId
+                          ? "Edits the existing Khmer translation, or creates one if it doesn't exist yet."
+                          : "Leave unchecked to publish in English only."}
+                      </p>
+                    </div>
+                  )}
+
+                  {khmerActive && (
+                    <>
+                      <div className="border-t border-neutral-200 px-4 pt-4 sm:px-5">
+                        <span className="inline-flex items-center gap-2 rounded-lg bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-600">
+                          🇰🇭 ខ្មែរ (Khmer)
+                          {selectedDocId && (
+                            <span className="rounded-full bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500">
+                              {kmDocId ? "Editing" : "New"}
+                            </span>
+                          )}
+                        </span>
+                        <p className="mt-1.5 text-xs text-neutral-500">
+                          Image and date are shared with the English version.
+                        </p>
                       </div>
-                    ) : field.key === "description" ? (
-                      <textarea
-                        required={field.required}
-                        value={String(values[field.key] ?? "")}
-                        placeholder={field.placeholder}
-                        onChange={(event) => updateValue(field.key, event.target.value)}
-                        rows={5}
-                        className="w-full resize-y rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
-                      />
-                    ) : (
-                      <input
-                        type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
-                        required={field.required}
-                        value={String(values[field.key] ?? "")}
-                        placeholder={field.placeholder}
-                        onChange={(event) => updateValue(field.key, event.target.value)}
-                        className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
-                      />
-                    )}
-                  </label>
-                ))}
-              </div>
+                      <FieldInputs fields={khmerFields} values={kmValues} onChange={updateKmValue} />
+                    </>
+                  )}
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="mt-5 rounded-xl bg-[#DA291C] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A51414] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {submitting
-                  ? "Saving..."
-                  : selectedDocId
-                    ? "Update Entry"
-                    : createStep === 1
-                      ? "Continue to Khmer"
-                      : "Submit"}
-              </button>
-            </form>
-          )}
-
-          {feedback?.error ? (
-            <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {feedback.error}
+                  <div className="border-t border-neutral-200 px-4 py-4 sm:px-5">
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="rounded-xl bg-[#DA291C] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A51414] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {submitting
+                        ? "Saving..."
+                        : selectedDocId
+                          ? khmerActive ? "Update (EN + Khmer)" : "Update Entry"
+                          : khmerActive ? "Create (EN + Khmer)" : "Create Entry"}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
-          ) : null}
-          {feedback?.success ? (
-            <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-              {feedback.message}
-            </div>
-          ) : null}
-        </section>
+          </section>
         </div>
-      </div>
-      </div>
+      </AdminPanel>
 
       {/* Delete confirm modal */}
       {pendingDelete ? (
@@ -557,6 +670,6 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       ) : null}
-    </main>
+    </AdminShell>
   );
 }

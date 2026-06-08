@@ -49,7 +49,16 @@ export async function GET(request: Request) {
     await requireAdminToken(request);
     const db = getAdminDb();
     const snap = await db.collection("eventForms").orderBy("createdAt", "desc").get();
-    const forms = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const forms = await Promise.all(
+      snap.docs.map(async (doc) => {
+        const countSnap = await db
+          .collection("eventRegistrations")
+          .where("formId", "==", doc.id)
+          .count()
+          .get();
+        return { id: doc.id, ...doc.data(), submissionCount: countSnap.data().count };
+      }),
+    );
     return NextResponse.json({ forms });
   } catch (error) {
     const err = error as Error & { status?: number };

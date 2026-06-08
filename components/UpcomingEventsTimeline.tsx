@@ -2,8 +2,8 @@
 
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
-import type { UpcomingEvent } from "@/lib/upcomingEvents";
-import { upcomingDisplayParts } from "@/lib/datetime";
+import type { EventAnnouncement } from "@/lib/events";
+import { eventDisplayParts } from "@/lib/datetime";
 
 function roman(n: number) {
   const map: Record<number, string> = {
@@ -24,7 +24,7 @@ function roman(n: number) {
 export default function UpcomingEventsTimeline({
   events,
 }: {
-  events: UpcomingEvent[];
+  events: EventAnnouncement[];
 }) {
   const { t } = useI18n();
 
@@ -42,7 +42,7 @@ export default function UpcomingEventsTimeline({
 
       <ol className="space-y-4 sm:space-y-5">
         {events.map((event, idx) => {
-          const { day, month, year } = upcomingDisplayParts(event);
+          const { day, month, year } = eventDisplayParts(event.date);
           return (
             <motion.li
               key={event.id}

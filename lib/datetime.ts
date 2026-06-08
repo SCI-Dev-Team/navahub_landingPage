@@ -15,12 +15,16 @@ export function toJsDate(value: unknown): Date | null {
       return null;
     }
   }
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { seconds?: number }).seconds === "number"
-  ) {
-    return new Date((value as { seconds: number }).seconds * 1000);
+  if (typeof value === "object" && value !== null) {
+    // Firestore Timestamps serialize to JSON as { seconds } (client SDK) or
+    // { _seconds } (admin SDK) depending on which side produced them.
+    const seconds =
+      typeof (value as { seconds?: number }).seconds === "number"
+        ? (value as { seconds: number }).seconds
+        : typeof (value as { _seconds?: number })._seconds === "number"
+          ? (value as { _seconds: number })._seconds
+          : null;
+    if (seconds !== null) return new Date(seconds * 1000);
   }
   if (typeof value === "string") {
     const v = value.trim();
@@ -54,64 +58,21 @@ export function formatEventAnnouncementDate(value: unknown): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
-function legacyUpcomingDateMs(data: {
-  day?: unknown;
-  month?: unknown;
-  year?: unknown;
-}): number | null {
-  const day = typeof data.day === "string" ? data.day.trim() : "";
-  const month = typeof data.month === "string" ? data.month.trim() : "";
-  const year = typeof data.year === "string" ? data.year.trim() : "";
-  if (!day || !month || !year) return null;
-  const base = new Date(`01 ${month} ${year}T12:00:00`);
-  if (Number.isNaN(base.getTime())) return null;
-  const dayNum = parseInt(day, 10);
-  if (Number.isNaN(dayNum) || dayNum < 1 || dayNum > 31) return null;
-  base.setDate(dayNum);
-  return base.getTime();
+/** Sort key for events by their `date`: earliest first; undated items last. */
+export function eventDateMs(value: unknown): number {
+  const d = toJsDate(value);
+  return d ? d.getTime() : Number.MAX_SAFE_INTEGER;
 }
 
-/** Sort key for upcoming events: earliest date first; items without a parseable date last. */
-export function upcomingEventSortMs(data: {
-  startsAt?: unknown;
-  day?: unknown;
-  month?: unknown;
-  year?: unknown;
-}): number {
-  const fromStart = data.startsAt != null ? toJsDate(data.startsAt) : null;
-  if (fromStart) return fromStart.getTime();
-  const legacy = legacyUpcomingDateMs(data);
-  if (legacy !== null) return legacy;
-  return Number.MAX_SAFE_INTEGER;
-}
-
-export function compareUpcomingEventsByDate(
-  a: { id?: number; startsAt?: unknown; day?: unknown; month?: unknown; year?: unknown },
-  b: { id?: number; startsAt?: unknown; day?: unknown; month?: unknown; year?: unknown },
-): number {
-  const diff = upcomingEventSortMs(a) - upcomingEventSortMs(b);
-  if (diff !== 0) return diff;
-  return (a.id ?? 0) - (b.id ?? 0);
-}
-
-export function upcomingDisplayParts(data: {
-  startsAt?: unknown;
-  day?: unknown;
-  month?: unknown;
-  year?: unknown;
-}): { day: string; month: string; year: string } {
-  const d = data.startsAt != null ? toJsDate(data.startsAt) : null;
-  if (d) {
-    return {
-      day: String(d.getDate()).padStart(2, "0"),
-      month: d.toLocaleString("en-US", { month: "short" }).toUpperCase(),
-      year: String(d.getFullYear()),
-    };
-  }
-  const day = typeof data.day === "string" ? data.day : "";
-  const month = typeof data.month === "string" ? data.month : "";
-  const year = typeof data.year === "string" ? data.year : "";
-  return { day, month, year };
+/** Day / month / year parts for an event date, used by the upcoming-events list. */
+export function eventDisplayParts(value: unknown): { day: string; month: string; year: string } {
+  const d = toJsDate(value);
+  if (!d) return { day: "", month: "", year: "" };
+  return {
+    day: String(d.getDate()).padStart(2, "0"),
+    month: d.toLocaleString("en-US", { month: "short" }).toUpperCase(),
+    year: String(d.getFullYear()),
+  };
 }
 
 export function timestampFromIso(isoDate: string): Timestamp {

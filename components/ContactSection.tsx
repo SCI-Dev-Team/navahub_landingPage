@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { HiEnvelope, HiMapPin, HiPhone, HiPaperAirplane } from "react-icons/hi2";
 import { useI18n } from "@/components/I18nProvider";
+import { toastSuccess } from "@/lib/toast";
 
 export default function ContactSection() {
   const { t } = useI18n();
@@ -117,6 +118,7 @@ export default function ContactSection() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     setSubmitted(true);
+                    toastSuccess(t("contact.success.title"));
                   }}
                 >
                   <div className="grid sm:grid-cols-2 gap-4">

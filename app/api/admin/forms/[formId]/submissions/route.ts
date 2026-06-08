@@ -13,21 +13,25 @@ export async function GET(request: Request, ctx: RouteContext) {
     const { formId } = await ctx.params;
 
     const db = getAdminDb();
+    // Filter by formId only — sorting is done in memory to avoid requiring a
+    // composite Firestore index (formId + submittedAt).
     const snap = await db
       .collection("eventRegistrations")
       .where("formId", "==", formId)
-      .orderBy("submittedAt", "desc")
       .get();
 
-    const submissions = snap.docs.map((doc) => {
-      const d = doc.data();
-      return {
-        id: doc.id,
-        formId: d.formId as string,
-        data: d.data as Record<string, unknown>,
-        submittedAt: d.submittedAt?.toMillis?.() ?? null,
-      };
-    });
+    const submissions = snap.docs
+      .map((doc) => {
+        const d = doc.data();
+        return {
+          id: doc.id,
+          formId: d.formId as string,
+          data: d.data as Record<string, unknown>,
+          confirmationCode: (d.confirmationCode as string) ?? null,
+          submittedAt: d.submittedAt?.toMillis?.() ?? null,
+        };
+      })
+      .sort((a, b) => (b.submittedAt ?? 0) - (a.submittedAt ?? 0));
 
     return NextResponse.json({ submissions });
   } catch (error) {

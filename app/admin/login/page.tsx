@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signInWithEmailAndPassword } from "firebase/auth";
 import { clientAuth } from "@/lib/firebaseClient";
+import { toastError } from "@/lib/toast";
 
 const PIN_SESSION_KEY = "navahub_pin_verified";
 
@@ -11,7 +12,6 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
 
@@ -33,13 +33,12 @@ export default function AdminLoginPage() {
 
   async function handleLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError("");
     setLoading(true);
     try {
       await signInWithEmailAndPassword(clientAuth, email, password);
       router.push("/admin/dashboard");
     } catch {
-      setError("Invalid email or password. Please try again.");
+      toastError("Invalid email or password. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -99,12 +98,6 @@ export default function AdminLoginPage() {
               className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
             />
           </div>
-
-          {error && (
-            <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-sm text-red-700">
-              {error}
-            </p>
-          )}
 
           <button
             type="submit"

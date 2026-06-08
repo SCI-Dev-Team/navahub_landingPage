@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { clientAuth } from "@/lib/firebaseClient";
+import AdminShell, { AdminPanel } from "@/components/AdminShell";
 import type { EventForm, FormField, FormFieldType, FormSection, FormSubmission } from "@/lib/formBuilder";
 import { normalizeSections, getAllFields } from "@/lib/formBuilder";
+import { toastError, toastSuccess } from "@/lib/toast";
 
 const PIN_SESSION_KEY = "navahub_pin_verified";
 
@@ -60,6 +62,86 @@ async function apiFetch(user: User, input: string, init?: RequestInit) {
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
+
+function Dropdown({
+  value,
+  onChange,
+  options,
+  placeholder = "Select…",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const selected = options.find((o) => o.value === value);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2.5 text-left text-sm outline-none transition ${
+          open ? "border-[#DA291C] ring-2 ring-[#DA291C]/20" : "border-neutral-300 hover:border-neutral-400"
+        }`}
+      >
+        <span className={`truncate ${selected && selected.value ? "text-neutral-800" : "text-neutral-400"}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <svg
+          className={`h-4 w-4 flex-shrink-0 text-neutral-400 transition-transform ${open ? "rotate-180" : ""}`}
+          viewBox="0 0 20 20" fill="none"
+        >
+          <path d="M6 8l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute z-30 mt-1.5 max-h-60 w-full overflow-auto rounded-xl border border-neutral-200 bg-white p-1 shadow-lg">
+          {options.map((o) => {
+            const active = o.value === value;
+            return (
+              <button
+                key={o.value || "__none__"}
+                type="button"
+                onClick={() => { onChange(o.value); setOpen(false); }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                  active ? "bg-[#DA291C]/10 font-medium text-[#DA291C]" : "text-neutral-700 hover:bg-neutral-100"
+                }`}
+              >
+                <span className="truncate">{o.label}</span>
+                {active && (
+                  <svg className="h-4 w-4 flex-shrink-0" viewBox="0 0 20 20" fill="none">
+                    <path d="M5 10l3.5 3.5L15 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function FieldEditor({
   field,
@@ -251,91 +333,203 @@ function FieldEditor({
 
 // ─── Submissions modal ────────────────────────────────────────────────────────
 
-function SubmissionsModal({
+function SubmissionsView({
   form,
   user,
-  onClose,
+  onBack,
 }: {
   form: EventForm;
   user: User;
-  onClose: () => void;
+  onBack: () => void;
 }) {
   const [submissions, setSubmissions] = useState<FormSubmission[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+
+  const PAGE_SIZE = 10;
 
   useEffect(() => {
     apiFetch(user, `/api/admin/forms/${form.id}/submissions`)
       .then((data: { submissions: FormSubmission[] }) => setSubmissions(data.submissions))
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => toastError(e.message))
       .finally(() => setLoading(false));
   }, [form.id, user]);
 
-  const fieldMap = Object.fromEntries(
-    getAllFields(normalizeSections({ sections: form.sections ?? [], fields: form.fields })).map((f) => [f.id, f.label])
-  );
+  // Reset to first page whenever the search term changes.
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  const allFields = getAllFields(normalizeSections({ sections: form.sections ?? [], fields: form.fields }));
+
+  function renderValue(val: unknown): string {
+    if (Array.isArray(val)) return val.join(", ") || "—";
+    if (val === true) return "Yes";
+    if (val === false) return "No";
+    return String(val ?? "") || "—";
+  }
+
+  // Filter by search across all answer values + confirmation code.
+  const query = search.trim().toLowerCase();
+  const filtered = query
+    ? submissions.filter((sub) => {
+        const haystack = [
+          sub.confirmationCode ?? "",
+          ...Object.values(sub.data ?? {}).map((v) => renderValue(v)),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(query);
+      })
+    : submissions;
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(pageStart, pageStart + PAGE_SIZE);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
-      <div className="w-full max-w-3xl rounded-2xl border border-neutral-200 bg-white shadow-xl flex flex-col max-h-[85vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200">
-          <div>
-            <h2 className="text-base font-semibold text-neutral-900">Submissions</h2>
-            <p className="text-xs text-neutral-500 mt-0.5">{form.title}</p>
+    <div className="flex h-full min-h-0 flex-col">
+      {/* Header */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-neutral-200 px-6 py-3.5">
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100"
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M8.5 3L4.5 7l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Forms
+        </button>
+        <div className="h-5 w-px bg-neutral-200" />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-sm font-semibold text-neutral-900">Responses</h2>
+          <p className="truncate text-xs text-neutral-500">{form.title}</p>
+        </div>
+        {submissions.length > 0 && (
+          <div className="relative flex-shrink-0">
+            <svg
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+              width="14" height="14" viewBox="0 0 14 14" fill="none"
+            >
+              <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M9.5 9.5L13 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search responses…"
+              className="w-44 rounded-xl border border-neutral-300 py-2 pl-8 pr-3 text-sm outline-none focus:border-[#DA291C] focus:ring-2 focus:ring-[#DA291C]/20 sm:w-56"
+            />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl p-2 text-neutral-500 hover:bg-neutral-100"
-          >
-            ✕
-          </button>
-        </div>
+        )}
+        <span className="flex-shrink-0 rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-600">
+          {submissions.length} total
+        </span>
+      </div>
 
-        {/* Body */}
-        <div className="overflow-auto flex-1 p-6">
-          {loading && <p className="text-sm text-neutral-500">Loading submissions…</p>}
-          {!loading && error && <p className="text-sm text-red-600">{error}</p>}
-          {!loading && !error && submissions.length === 0 && (
-            <p className="text-sm text-neutral-500">No submissions yet.</p>
-          )}
-          {!loading && !error && submissions.length > 0 && (
-            <div className="space-y-4">
-              {submissions.map((sub, i) => (
-                <div key={sub.id} className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-neutral-500">
-                      #{submissions.length - i} &nbsp;·&nbsp;{" "}
-                      {sub.submittedAt
-                        ? new Date(sub.submittedAt).toLocaleString()
-                        : "—"}
-                    </span>
-                    {sub.confirmationCode && (
-                      <span className="flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-neutral-600">
-                        🎫 {sub.confirmationCode}
-                      </span>
-                    )}
-                  </div>
-                  <dl className="grid gap-1.5 sm:grid-cols-2">
-                    {Object.entries(sub.data ?? {}).map(([fieldId, val]) => (
-                      <div key={fieldId}>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                          {fieldMap[fieldId] ?? fieldId}
-                        </dt>
-                        <dd className="text-sm text-neutral-800 break-words">
-                          {Array.isArray(val)
-                            ? val.join(", ") || "—"
-                            : val === true ? "Yes" : val === false ? "No" : String(val || "—")}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              ))}
+      {/* Body */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        {loading && (
+          <div className="flex h-full items-center justify-center">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#DA291C] border-t-transparent" />
+          </div>
+        )}
+        {!loading && submissions.length === 0 && (
+          <div className="flex h-full flex-col items-center justify-center text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" className="text-neutral-400">
+                <path d="M5 3h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                <path d="M14 3v5h5M8 13h8M8 17h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
             </div>
-          )}
-        </div>
+            <p className="mt-4 text-sm font-semibold text-neutral-800">No responses yet</p>
+            <p className="mt-1 max-w-xs text-sm text-neutral-500">
+              Responses will appear here once people start submitting this form.
+            </p>
+          </div>
+        )}
+        {!loading && submissions.length > 0 && filtered.length === 0 && (
+          <p className="py-10 text-center text-sm text-neutral-400">
+            No responses match “{search}”.
+          </p>
+        )}
+        {!loading && filtered.length > 0 && (
+          <>
+            <div className="overflow-x-auto rounded-xl border border-neutral-200">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    <th className="px-4 py-3 text-center">#</th>
+                    <th className="whitespace-nowrap px-4 py-3">Submitted</th>
+                    {allFields.map((f) => (
+                      <th key={f.id} className="whitespace-nowrap px-4 py-3">{f.label}</th>
+                    ))}
+                    <th className="whitespace-nowrap px-4 py-3">Code</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100">
+                  {pageItems.map((sub, i) => (
+                    <tr key={sub.id} className="bg-white align-top transition hover:bg-neutral-50">
+                      <td className="px-4 py-3 text-center text-sm tabular-nums text-neutral-400">
+                        {filtered.length - (pageStart + i)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-500">
+                        {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString() : "—"}
+                      </td>
+                      {allFields.map((f) => (
+                        <td key={f.id} className="px-4 py-3 text-sm text-neutral-800">
+                          {renderValue(sub.data?.[f.id])}
+                        </td>
+                      ))}
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {sub.confirmationCode ? (
+                          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-neutral-600">
+                            🎫 {sub.confirmationCode}
+                          </span>
+                        ) : (
+                          <span className="text-neutral-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <p className="text-xs text-neutral-500">
+                Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, filtered.length)} of {filtered.length}
+                {query && ` (filtered from ${submissions.length})`}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="text-xs font-medium text-neutral-600">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -351,12 +545,18 @@ export default function AdminFormsPage() {
   const [forms, setForms] = useState<EventForm[]>([]);
   const [loadingForms, setLoadingForms] = useState(false);
 
+  // events available to link a form to
+  const [events, setEvents] = useState<{ id: number; title: string }[]>([]);
+
+  // view mode: list of forms, the form editor, or a form's responses
+  const [view, setView] = useState<"list" | "editor" | "submissions">("list");
+  const [search, setSearch] = useState("");
+
   // editor state
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Omit<EventForm, "id">>(EMPTY_FORM());
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ ok?: boolean; msg: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EventForm | null>(null);
   const [viewSubmissionsFor, setViewSubmissionsFor] = useState<EventForm | null>(null);
 
@@ -385,7 +585,7 @@ export default function AdminFormsPage() {
         const data = await apiFetch(activeUser, "/api/admin/forms");
         setForms(data.forms ?? []);
       } catch (e) {
-        setFeedback({ msg: (e as Error).message });
+        toastError((e as Error).message);
       } finally {
         setLoadingForms(false);
       }
@@ -396,6 +596,21 @@ export default function AdminFormsPage() {
   useEffect(() => {
     if (user) void loadForms(user);
   }, [user, loadForms]);
+
+  /* ── Load events (for the Linked Event dropdown) ─────────────────────────── */
+  const loadEvents = useCallback(async (activeUser: User) => {
+    try {
+      const data = await apiFetch(activeUser, "/api/admin/data?dataset=events&locale=en");
+      const list = (data.entries ?? []) as { id: number; values?: { title?: string } }[];
+      setEvents(list.map((e) => ({ id: e.id, title: e.values?.title ?? `Event #${e.id}` })));
+    } catch (e) {
+      toastError((e as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) void loadEvents(user);
+  }, [user, loadEvents]);
 
   /* ── Editor helpers ──────────────────────────────────────────────────────── */
   function selectForm(form: EventForm) {
@@ -408,14 +623,26 @@ export default function AdminFormsPage() {
       isPublished: form.isPublished,
     });
     setStep(1);
-    setFeedback(null);
+    setView("editor");
   }
 
   function newForm() {
     setSelectedFormId(null);
     setDraft(EMPTY_FORM());
     setStep(1);
-    setFeedback(null);
+    setView("editor");
+  }
+
+  function backToList() {
+    setSelectedFormId(null);
+    setDraft(EMPTY_FORM());
+    setStep(1);
+    setView("list");
+  }
+
+  function openSubmissions(form: EventForm) {
+    setViewSubmissionsFor(form);
+    setView("submissions");
   }
 
   // ── Section helpers ─────────────────────────────────────────────────────────
@@ -486,34 +713,42 @@ export default function AdminFormsPage() {
 
   const totalFields = draft.sections.reduce((sum, s) => sum + s.fields.length, 0);
 
-  async function handleSave() {
+  const filteredForms = forms.filter((f) =>
+    (f.title ?? "").toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
+  const [savingDraft, setSavingDraft] = useState(false);
+
+  async function handleSave(asDraft = false) {
     if (!user) return;
     if (!draft.title.trim()) {
-      setFeedback({ msg: "Form title is required." });
+      toastError("Form title is required.");
       return;
     }
-    setSaving(true);
-    setFeedback(null);
+    const setBusy = asDraft ? setSavingDraft : setSaving;
+    const payload = asDraft ? { ...draft, isPublished: false } : draft;
+    setBusy(true);
     try {
       if (selectedFormId) {
         await apiFetch(user, `/api/admin/forms/${selectedFormId}`, {
           method: "PUT",
-          body: JSON.stringify(draft),
+          body: JSON.stringify(payload),
         });
-        setFeedback({ ok: true, msg: "Form saved." });
+        toastSuccess(asDraft ? "Saved as draft." : "Form saved.");
       } else {
         const created = await apiFetch(user, "/api/admin/forms", {
           method: "POST",
-          body: JSON.stringify(draft),
+          body: JSON.stringify(payload),
         });
         setSelectedFormId(created.id);
-        setFeedback({ ok: true, msg: "Form created." });
+        toastSuccess(asDraft ? "Draft saved — you can finish it later." : "Form created.");
       }
+      if (asDraft) setDraft((p) => ({ ...p, isPublished: false }));
       await loadForms(user);
     } catch (e) {
-      setFeedback({ msg: (e as Error).message });
+      toastError((e as Error).message);
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
 
@@ -535,7 +770,7 @@ export default function AdminFormsPage() {
       }
       await loadForms(user);
     } catch (e) {
-      setFeedback({ msg: (e as Error).message });
+      toastError((e as Error).message);
     } finally {
       setTogglingId(null);
     }
@@ -546,11 +781,11 @@ export default function AdminFormsPage() {
     try {
       await apiFetch(user, `/api/admin/forms/${pendingDelete.id}`, { method: "DELETE" });
       setPendingDelete(null);
-      newForm();
+      backToList();
       await loadForms(user);
-      setFeedback({ ok: true, msg: "Form deleted." });
+      toastSuccess("Form deleted.");
     } catch (e) {
-      setFeedback({ msg: (e as Error).message });
+      toastError((e as Error).message);
       setPendingDelete(null);
     }
   }
@@ -560,103 +795,277 @@ export default function AdminFormsPage() {
       ? `${typeof window !== "undefined" ? window.location.origin : ""}/register/${selectedFormId}`
       : null;
 
+  async function handleSignOut() {
+    await signOut(clientAuth);
+    sessionStorage.removeItem(PIN_SESSION_KEY);
+    router.push("/admin");
+  }
+
   /* ── Render ──────────────────────────────────────────────────────────────── */
   if (checking) {
     return (
-      <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-[#DA291C] border-t-transparent animate-spin" />
+      <div className="flex h-dvh items-center justify-center bg-[#f4f4f5]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#DA291C] border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-neutral-50 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-7xl">
-        {/* Header */}
-        <div className="mb-6 flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => router.push("/admin/dashboard")}
-            className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm font-medium text-neutral-700 shadow-sm hover:bg-neutral-50"
-          >
-            ← Dashboard
-          </button>
-          <div>
-            <h1 className="text-xl font-bold text-neutral-900">Registration Form Builder</h1>
-            <p className="text-sm text-neutral-500">Create and manage event registration forms</p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden">
-          <div className="grid lg:grid-cols-[260px_1fr]">
-            {/* ── Sidebar: form list ── */}
-            <aside className="border-b border-neutral-200 lg:border-b-0 lg:border-r flex flex-col">
-              <div className="flex items-center justify-between px-5 pt-5 pb-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Forms</p>
+    <AdminShell
+      title="Registration Form Builder"
+      subtitle="Create and manage event registration forms"
+      user={user}
+      onSignOut={() => void handleSignOut()}
+      backHref="/admin/dashboard"
+      backLabel="Dashboard"
+    >
+      <AdminPanel>
+        {view === "list" ? (
+          /* ── Forms list view ── */
+          <div className="flex h-full min-h-0 flex-col">
+            {/* Toolbar */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-base font-semibold text-neutral-900">Your Forms</h2>
+                <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-500">
+                  {forms.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {forms.length > 0 && (
+                  <div className="relative">
+                    <svg
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+                      width="14" height="14" viewBox="0 0 14 14" fill="none"
+                    >
+                      <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+                      <path d="M9.5 9.5L13 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search forms…"
+                      className="w-44 rounded-xl border border-neutral-300 py-2 pl-8 pr-3 text-sm outline-none focus:border-[#DA291C] focus:ring-2 focus:ring-[#DA291C]/20 sm:w-56"
+                    />
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={newForm}
-                  className="rounded-lg bg-[#DA291C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#b8211a] transition"
+                  className="flex items-center gap-1.5 rounded-xl bg-[#DA291C] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#b8211a]"
                 >
-                  + New
+                  <svg width="14" height="14" viewBox="0 0 12 12" fill="none">
+                    <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                  New Form
                 </button>
               </div>
-              <div className="flex-1 overflow-auto px-3 pb-4 space-y-1.5 max-h-[65vh]">
-                {loadingForms && (
-                  <p className="text-xs text-neutral-500 px-2">Loading…</p>
-                )}
-                {!loadingForms && forms.length === 0 && (
-                  <p className="text-xs text-neutral-400 px-2">No forms yet. Create one →</p>
-                )}
-                {forms.map((form) => (
-                  <div
-                    key={form.id}
-                    className={`rounded-xl border transition ${
-                      selectedFormId === form.id
-                        ? "border-[#DA291C] bg-[#DA291C]/5 shadow-sm"
-                        : "border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectForm(form)}
-                      className="w-full px-3 pt-2.5 pb-1.5 text-left"
-                    >
-                      <p className={`text-sm font-medium truncate ${selectedFormId === form.id ? "text-[#DA291C]" : "text-neutral-800"}`}>
-                        {form.title}
-                      </p>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span
-                          className={`inline-block h-1.5 w-1.5 rounded-full flex-shrink-0 ${
-                            form.isPublished ? "bg-green-500" : "bg-neutral-300"
-                          }`}
-                        />
-                        <p className="text-[11px] text-neutral-400">
-                          {form.isPublished ? "Published" : "Draft"} · {form.sections?.reduce((n, s) => n + s.fields.length, 0) ?? (form.fields?.length ?? 0)} fields
-                        </p>
-                      </div>
-                    </button>
-                    <div className="px-3 pb-2.5">
-                      <button
-                        type="button"
-                        onClick={(e) => handleTogglePublish(form, e)}
-                        disabled={togglingId === form.id}
-                        className={`w-full rounded-lg py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
-                          form.isPublished
-                            ? "bg-green-100 text-green-700 hover:bg-red-50 hover:text-red-600"
-                            : "bg-neutral-100 text-neutral-500 hover:bg-green-50 hover:text-green-700"
-                        }`}
-                      >
-                        {togglingId === form.id ? "…" : form.isPublished ? "✓ Published — click to unpublish" : "Unpublished — click to publish"}
-                      </button>
-                    </div>
+            </div>
+
+            {/* Body */}
+            <div className="min-h-0 flex-1 overflow-y-auto p-6">
+              {loadingForms && (
+                <div className="flex h-full items-center justify-center">
+                  <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#DA291C] border-t-transparent" />
+                </div>
+              )}
+
+              {!loadingForms && forms.length === 0 && (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DA291C]/10">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" className="text-[#DA291C]">
+                      <path d="M5 3h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                      <path d="M14 3v5h5M8 13h8M8 17h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
                   </div>
-                ))}
-              </div>
-            </aside>
+                  <p className="mt-4 text-sm font-semibold text-neutral-800">No forms yet</p>
+                  <p className="mt-1 max-w-xs text-sm text-neutral-500">
+                    Create your first registration form to start collecting sign-ups.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={newForm}
+                    className="mt-5 flex items-center gap-1.5 rounded-xl bg-[#DA291C] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#b8211a]"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 12 12" fill="none">
+                      <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    </svg>
+                    Create your first form
+                  </button>
+                </div>
+              )}
+
+              {!loadingForms && forms.length > 0 && filteredForms.length === 0 && (
+                <p className="py-10 text-center text-sm text-neutral-400">
+                  No forms match “{search}”.
+                </p>
+              )}
+
+              {!loadingForms && filteredForms.length > 0 && (
+                <div className="overflow-x-auto rounded-xl border border-neutral-200">
+                  <table className="w-full min-w-[680px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                        <th className="px-4 py-3">Form</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-center">Sections</th>
+                        <th className="px-4 py-3 text-center">Fields</th>
+                        <th className="px-4 py-3 text-center">Responses</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100">
+                      {filteredForms.map((form) => {
+                        const fieldCount =
+                          form.sections?.reduce((n, s) => n + s.fields.length, 0) ?? (form.fields?.length ?? 0);
+                        const sectionCount = form.sections?.length ?? 0;
+                        return (
+                          <tr
+                            key={form.id}
+                            onClick={() => selectForm(form)}
+                            className="group cursor-pointer bg-white transition hover:bg-[#DA291C]/[0.03]"
+                          >
+                            {/* Form title + description */}
+                            <td className="px-4 py-3">
+                              <p className="text-sm font-semibold text-neutral-900 transition group-hover:text-[#DA291C]">
+                                {form.title || "Untitled form"}
+                              </p>
+                              <p className={`mt-0.5 line-clamp-1 text-xs ${form.description ? "text-neutral-500" : "italic text-neutral-300"}`}>
+                                {form.description || "No description"}
+                              </p>
+                            </td>
+
+                            {/* Status */}
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  form.isPublished ? "bg-green-100 text-green-700" : "bg-neutral-100 text-neutral-500"
+                                }`}
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full ${form.isPublished ? "bg-green-500" : "bg-neutral-400"}`} />
+                                {form.isPublished ? "Published" : "Draft"}
+                              </span>
+                            </td>
+
+                            {/* Counts */}
+                            <td className="px-4 py-3 text-center text-sm tabular-nums text-neutral-600">{sectionCount}</td>
+                            <td className="px-4 py-3 text-center text-sm tabular-nums text-neutral-600">{fieldCount}</td>
+
+                            {/* Responses */}
+                            <td className="px-4 py-3 text-center">
+                              {form.submissionCount && form.submissionCount > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); openSubmissions(form); }}
+                                  className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 tabular-nums transition hover:bg-blue-100"
+                                >
+                                  {form.submissionCount}
+                                </button>
+                              ) : (
+                                <span className="text-sm tabular-nums text-neutral-300">0</span>
+                              )}
+                            </td>
+
+                            {/* Actions */}
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); selectForm(form); }}
+                                  className="rounded-lg bg-[#DA291C] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#b8211a]"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); openSubmissions(form); }}
+                                  className="rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                >
+                                  View Responses
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleTogglePublish(form, e)}
+                                  disabled={togglingId === form.id}
+                                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                                    form.isPublished
+                                      ? "bg-orange-50 text-orange-700 hover:bg-orange-100"
+                                      : "bg-green-50 text-green-700 hover:bg-green-100"
+                                  }`}
+                                >
+                                  {togglingId === form.id ? "…" : form.isPublished ? "Unpublish" : "Publish"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); setPendingDelete(form); }}
+                                  title="Delete form"
+                                  className="rounded-lg bg-red-50 p-1.5 text-red-500 transition hover:bg-red-100 hover:text-red-600"
+                                >
+                                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                                    <path d="M2 3.5h10M5 3.5V2.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1M3 3.5l.5 8a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1l.5-8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                                  </svg>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : view === "submissions" && viewSubmissionsFor && user ? (
+          /* ── Responses view ── */
+          <SubmissionsView form={viewSubmissionsFor} user={user} onBack={backToList} />
+        ) : (
+          /* ── Form editor view ── */
+          <div className="flex h-full min-h-0 flex-col">
+            {/* Editor header */}
+            <div className="flex shrink-0 items-center gap-3 border-b border-neutral-200 px-6 py-3.5">
+              <button
+                type="button"
+                onClick={backToList}
+                className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100"
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M8.5 3L4.5 7l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Forms
+              </button>
+              <div className="h-5 w-px bg-neutral-200" />
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900">
+                {selectedFormId ? (draft.title || "Untitled form") : "New form"}
+              </p>
+              {selectedFormId && (
+                <span
+                  className={`flex flex-shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    draft.isPublished ? "bg-green-100 text-green-700" : "bg-neutral-100 text-neutral-500"
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${draft.isPublished ? "bg-green-500" : "bg-neutral-400"}`} />
+                  {draft.isPublished ? "Published" : "Draft"}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => handleSave(true)}
+                disabled={savingDraft || saving}
+                title="Save now as a draft and finish later"
+                className="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
+              >
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+                  <path d="M3 2h6l3 3v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                  <path d="M4.5 2v3h4M5 9.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {savingDraft ? "Saving…" : "Save as Draft"}
+              </button>
+            </div>
 
             {/* ── Main: form editor ── */}
-            <section className="flex flex-col overflow-hidden">
+            <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {/* ── Step tabs ── */}
               <div className="flex border-b border-neutral-200 bg-neutral-50">
                 {([
@@ -667,7 +1076,7 @@ export default function AdminFormsPage() {
                   <button
                     key={n}
                     type="button"
-                    onClick={() => { setStep(n); setFeedback(null); }}
+                    onClick={() => { setStep(n); }}
                     className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium transition border-b-2 -mb-px ${
                       step === n
                         ? "border-[#DA291C] text-[#DA291C] bg-white"
@@ -689,21 +1098,6 @@ export default function AdminFormsPage() {
                     )}
                   </button>
                 ))}
-              </div>
-
-              {/* ── Feedback ── */}
-              <div className="px-6 sm:px-8 pt-5">
-                {feedback && (
-                  <div
-                    className={`rounded-xl px-4 py-3 text-sm font-medium ${
-                      feedback.ok
-                        ? "bg-green-50 text-green-700 border border-green-200"
-                        : "bg-red-50 text-red-700 border border-red-200"
-                    }`}
-                  >
-                    {feedback.msg}
-                  </div>
-                )}
               </div>
 
               {/* ── Step 1: Settings ── */}
@@ -735,16 +1129,21 @@ export default function AdminFormsPage() {
                       />
                     </label>
 
-                    <label className="space-y-1">
+                    <div className="space-y-1">
                       <span className="text-sm font-medium text-neutral-700">Linked Event</span>
-                      <input
-                        type="text"
-                        value={draft.eventRef}
-                        onChange={(e) => setDraft((p) => ({ ...p, eventRef: e.target.value }))}
-                        placeholder="Event title or ID (optional)"
-                        className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#DA291C] focus:ring-2 focus:ring-[#DA291C]/20"
+                      <Dropdown
+                        value={draft.eventRef ?? ""}
+                        onChange={(value) => setDraft((p) => ({ ...p, eventRef: value }))}
+                        placeholder="— No linked event —"
+                        options={[
+                          { value: "", label: "— No linked event —" },
+                          ...(draft.eventRef && !events.some((ev) => ev.title === draft.eventRef)
+                            ? [{ value: draft.eventRef, label: draft.eventRef }]
+                            : []),
+                          ...events.map((ev) => ({ value: ev.title, label: ev.title })),
+                        ]}
                       />
-                    </label>
+                    </div>
 
                     <div className="flex items-center gap-3 pt-5">
                       <input
@@ -766,10 +1165,9 @@ export default function AdminFormsPage() {
                       type="button"
                       onClick={() => {
                         if (!draft.title.trim()) {
-                          setFeedback({ msg: "Form title is required before continuing." });
+                          toastError("Form title is required before continuing.");
                           return;
                         }
-                        setFeedback(null);
                         setStep(2);
                       }}
                       className="rounded-xl bg-[#DA291C] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#b8211a] transition"
@@ -884,14 +1282,14 @@ export default function AdminFormsPage() {
                   <div className="mt-8 flex items-center justify-between">
                     <button
                       type="button"
-                      onClick={() => { setFeedback(null); setStep(1); }}
+                      onClick={() => { setStep(1); }}
                       className="rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition"
                     >
                       ← Back
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setFeedback(null); setStep(3); }}
+                      onClick={() => { setStep(3); }}
                       className="rounded-xl bg-[#DA291C] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#b8211a] transition"
                     >
                       Next: Review &amp; Save →
@@ -990,14 +1388,14 @@ export default function AdminFormsPage() {
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => { setFeedback(null); setStep(2); }}
+                      onClick={() => { setStep(2); }}
                       className="rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition"
                     >
                       ← Back
                     </button>
                     <button
                       type="button"
-                      onClick={handleSave}
+                      onClick={() => handleSave()}
                       disabled={saving}
                       className="rounded-xl bg-[#DA291C] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#b8211a] disabled:opacity-60 transition"
                     >
@@ -1026,11 +1424,11 @@ export default function AdminFormsPage() {
                           type="button"
                           onClick={() => {
                             const form = forms.find((f) => f.id === selectedFormId);
-                            if (form) setViewSubmissionsFor(form);
+                            if (form) openSubmissions(form);
                           }}
                           className="rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition"
                         >
-                          View Submissions
+                          View Responses
                         </button>
                         <button
                           type="button"
@@ -1046,8 +1444,8 @@ export default function AdminFormsPage() {
               )}
             </section>
           </div>
-        </div>
-      </div>
+        )}
+      </AdminPanel>
 
       {/* ── Delete confirm dialog ── */}
       {pendingDelete && (
@@ -1076,15 +1474,6 @@ export default function AdminFormsPage() {
           </div>
         </div>
       )}
-
-      {/* ── Submissions modal ── */}
-      {viewSubmissionsFor && user && (
-        <SubmissionsModal
-          form={viewSubmissionsFor}
-          user={user}
-          onClose={() => setViewSubmissionsFor(null)}
-        />
-      )}
-    </main>
+    </AdminShell>
   );
 }

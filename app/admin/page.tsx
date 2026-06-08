@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toastError } from "@/lib/toast";
 
 const CORRECT_PIN = "168168";
 const PIN_SESSION_KEY = "navahub_pin_verified";
@@ -29,6 +30,7 @@ export default function AdminPinPage() {
         sessionStorage.setItem(PIN_SESSION_KEY, "true");
         router.push("/admin/login");
       } else {
+        toastError("Incorrect PIN. Try again.");
         setError(true);
         setShake(true);
         setTimeout(() => {
@@ -84,10 +86,6 @@ export default function AdminPinPage() {
             />
           ))}
         </div>
-
-        {error && (
-          <p className="mt-3 text-sm font-medium text-red-500">Incorrect PIN. Try again.</p>
-        )}
 
         {/* Keypad */}
         <div className="mt-8 grid grid-cols-3 gap-3">

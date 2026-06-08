@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import { useI18n } from "@/components/I18nProvider";
 import type { EventAnnouncement } from "@/lib/events";
-import type { UpcomingEvent } from "@/lib/upcomingEvents";
 import { fetchContent } from "@/lib/contentApi";
+import { eventDateMs } from "@/lib/datetime";
 import EventsAnnouncementCarousel from "@/components/EventsAnnouncementCarousel";
 import UpcomingEventsTimeline from "@/components/UpcomingEventsTimeline";
 
 export default function Hero() {
   const { locale, t } = useI18n();
   const [announcementEvents, setAnnouncementEvents] = useState<EventAnnouncement[]>([]);
-  const [upcomingEvents, setUpcomingEvents] = useState<UpcomingEvent[]>([]);
+  // Map of event title → published form id, so a linked event can offer registration.
+  const [formByEvent, setFormByEvent] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let isMounted = true;
@@ -22,18 +23,51 @@ export default function Hero() {
       .then((data) => {
         if (!isMounted) return;
         setAnnouncementEvents(data.events);
-        setUpcomingEvents(data.upcomingEvents);
       })
       .catch(() => {
         if (!isMounted) return;
         setAnnouncementEvents([]);
-        setUpcomingEvents([]);
+      });
+
+    fetch("/api/register/forms")
+      .then((res) => (res.ok ? res.json() : { forms: [] }))
+      .then((data: { forms: { id: string; eventRef: string }[] }) => {
+        if (!isMounted) return;
+        const map: Record<string, string> = {};
+        for (const form of data.forms ?? []) {
+          if (form.eventRef) map[form.eventRef.trim()] = form.id;
+        }
+        setFormByEvent(map);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setFormByEvent({});
       });
 
     return () => {
       isMounted = false;
     };
   }, [locale]);
+
+  // Order events soonest-first, preferring those still to come. The first item
+  // is the closest event to happen, featured in the announcement card.
+  const upcomingEvents = useMemo(() => {
+    const byDate = [...announcementEvents].sort(
+      (a, b) => eventDateMs(a.date) - eventDateMs(b.date),
+    );
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const future = byDate.filter((e) => eventDateMs(e.date) >= startOfToday.getTime());
+    return future.length ? future : byDate;
+  }, [announcementEvents]);
+
+  const soonestEvent = upcomingEvents[0] ?? null;
+  // The soonest event is featured in the carousel, so omit it from the list below.
+  const remainingEvents = upcomingEvents.slice(1);
+
+  // If the featured event is linked to a published form, build its register link.
+  const soonestFormId = soonestEvent?.title ? formByEvent[soonestEvent.title.trim()] : undefined;
+  const registerHref = soonestFormId ? `/register/${soonestFormId}` : null;
 
   return (
     <section
@@ -124,8 +158,7 @@ export default function Hero() {
               alt=""
               width={340}
               height={340}
-              loading="eager"
-              className="h-85 w-85 object-contain"
+              className="h-auto w-auto max-h-[340px] max-w-[340px] object-contain"
               unoptimized
             />
           </motion.div>
@@ -137,8 +170,8 @@ export default function Hero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.3 }}
         >
-          <EventsAnnouncementCarousel key={locale} events={announcementEvents} t={t} />
-          <UpcomingEventsTimeline events={upcomingEvents} />
+          <EventsAnnouncementCarousel key={locale} event={soonestEvent} registerHref={registerHref} t={t} />
+          <UpcomingEventsTimeline events={remainingEvents} />
         </motion.div>
       </div>
     </section>

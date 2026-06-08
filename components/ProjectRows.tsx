@@ -7,6 +7,7 @@ import { HiMapPin, HiArrowRight, HiArrowPath } from "react-icons/hi2";
 import { useI18n } from "@/components/I18nProvider";
 import { fetchContent } from "@/lib/contentApi";
 import type { Project } from "@/lib/projects";
+import { toastError } from "@/lib/toast";
 
 function ImageWithFallback({ src, alt, index }: { src: string; alt: string; index: number }) {
   const [errored, setErrored] = useState(false);
@@ -26,8 +27,7 @@ function ImageWithFallback({ src, alt, index }: { src: string; alt: string; inde
       fill
       unoptimized
       className="object-cover transition-transform duration-700 group-hover:scale-105"
-      loading={index === 0 ? "eager" : "lazy"}
-      priority={index === 0}
+      loading="lazy"
       onError={() => setErrored(true)}
     />
   );
@@ -75,6 +75,7 @@ export default function ProjectRows() {
         setProjects([]);
         setLoading(false);
         setError(true);
+        toastError("Failed to load projects. Please refresh the page.");
       });
 
     return () => {
@@ -113,7 +114,6 @@ export default function ProjectRows() {
           {!loading && error && (
             <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
               <HiArrowPath className="w-8 h-8 text-red-200" />
-              <p className="text-red-100 text-sm">Failed to load projects. Please refresh the page.</p>
             </div>
           )}
 

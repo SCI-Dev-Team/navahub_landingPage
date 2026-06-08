@@ -1,16 +1,14 @@
 import type { Locale } from "@/lib/i18n";
 import type { EventAnnouncement } from "@/lib/events";
 import type { Project } from "@/lib/projects";
-import type { UpcomingEvent } from "@/lib/upcomingEvents";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { clientDb } from "@/lib/firebaseClient";
 import { DATASET_CONFIG, type Dataset, type FieldConfig } from "@/lib/dataAdmin";
-import { compareUpcomingEventsByDate, timestampFromIso } from "@/lib/datetime";
+import { timestampFromIso } from "@/lib/datetime";
 
 export type ContentPayload = {
   projects: Project[];
   events: EventAnnouncement[];
-  upcomingEvents: UpcomingEvent[];
 };
 
 export type AdminEntry = {
@@ -73,10 +71,7 @@ export async function fetchContent(locale: Locale): Promise<ContentPayload> {
 
   const cached = contentCache.get(locale);
   if (cached && cached.expiresAt > Date.now()) {
-    return {
-      ...cached.data,
-      upcomingEvents: [...cached.data.upcomingEvents].sort(compareUpcomingEventsByDate),
-    };
+    return cached.data;
   }
 
   const activeRequest = inFlightContentRequests.get(locale);
@@ -87,15 +82,11 @@ export async function fetchContent(locale: Locale): Promise<ContentPayload> {
   const request = Promise.all([
     getDocs(query(collection(clientDb, "projects"), where("locale", "==", locale))),
     getDocs(query(collection(clientDb, "events"), where("locale", "==", locale))),
-    getDocs(query(collection(clientDb, "upcomingEvents"), where("locale", "==", locale))),
   ])
-    .then(([projectsSnap, eventsSnap, upcomingSnap]) => {
+    .then(([projectsSnap, eventsSnap]) => {
       const projects = projectsSnap.docs.map((doc) => doc.data() as Project).sort(compareById);
       const events = eventsSnap.docs.map((doc) => doc.data() as EventAnnouncement).sort(compareById);
-      const upcomingEvents = upcomingSnap.docs
-        .map((doc) => doc.data() as UpcomingEvent)
-        .sort(compareUpcomingEventsByDate);
-      const payload = { projects, events, upcomingEvents };
+      const payload = { projects, events };
       writeContentCache(locale, payload);
       return payload;
     })
@@ -168,11 +159,6 @@ export async function createContentEntry({
   const fields = DATASET_CONFIG[dataset];
 
   for (const field of fields) {
-    if (dataset === "upcomingEvents" && field.key === "eventDate") {
-      const iso = String(coerceValue(field, values[field.key]));
-      entry.startsAt = timestampFromIso(iso);
-      continue;
-    }
     const coerced = coerceValue(field, values[field.key]);
     if (field.type === "date") {
       entry[field.key] = timestampFromIso(String(coerced));
@@ -209,13 +195,6 @@ export async function createBilingualContentEntry({
   const kmEntry: Record<string, unknown> = { id: nextId, locale: "km" };
 
   for (const field of fields) {
-    if (dataset === "upcomingEvents" && field.key === "eventDate") {
-      const enIso = String(coerceValue(field, enValues[field.key]));
-      const kmIso = String(coerceValue(field, kmValues[field.key]));
-      enEntry.startsAt = timestampFromIso(enIso);
-      kmEntry.startsAt = timestampFromIso(kmIso);
-      continue;
-    }
     const enCoerced = coerceValue(field, enValues[field.key]);
     const kmCoerced = coerceValue(field, kmValues[field.key]);
     if (field.type === "date") {
@@ -246,12 +225,6 @@ export async function fetchDatasetEntries(dataset: Dataset, locale: Locale): Pro
     };
   });
 
-  if (dataset === "upcomingEvents") {
-    return entries.sort((a, b) =>
-      compareUpcomingEventsByDate(a.values as UpcomingEvent, b.values as UpcomingEvent),
-    );
-  }
-
   return entries.sort((a, b) => a.id - b.id);
 }
 
@@ -266,11 +239,6 @@ export async function updateContentEntry({ dataset, docId, values }: UpdateConte
   const nextValues: Record<string, unknown> = {};
 
   for (const field of fields) {
-    if (dataset === "upcomingEvents" && field.key === "eventDate") {
-      const iso = String(coerceValue(field, values[field.key]));
-      nextValues.startsAt = timestampFromIso(iso);
-      continue;
-    }
     const coerced = coerceValue(field, values[field.key]);
     if (field.type === "date") {
       nextValues[field.key] = timestampFromIso(String(coerced));

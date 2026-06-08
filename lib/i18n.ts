@@ -30,9 +30,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     "projects.viewProject": "View project",
 
     "events.heading": "Upcoming Events in Cambodia",
-    "events.subtitle": "Join local programs supporting children and youth across Cambodia.",
+    "events.subtitle": "Upcoming event",
     "events.calendar": "Cambodia calendar",
     "events.join": "Join",
+    "events.register": "Register Now",
 
     "about.hero.badge": "Save the Children",
     "about.hero.title.before": "We make technology work",
@@ -153,9 +154,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     "projects.viewProject": "មើលគម្រោង",
 
     "events.heading": "ព្រឹត្តិការណ៍នាពេលខាងមុខនៅកម្ពុជា",
-    "events.subtitle": "ចូលរួមកម្មវិធីមូលដ្ឋាន ដើម្បីគាំទ្រកុមារ និងយុវជនទូទាំងកម្ពុជា។",
+    "events.subtitle": "ព្រឹត្តិការណ៍នាពេលខាងមុខ",
     "events.calendar": "ប្រតិទិនកម្ពុជា",
     "events.join": "ចូលរួម",
+    "events.register": "ចុះឈ្មោះឥឡូវនេះ",
 
     "about.hero.badge": "Save the Children",
     "about.hero.title.before": "យើងធ្វើឱ្យបច្ចេកវិទ្យា",

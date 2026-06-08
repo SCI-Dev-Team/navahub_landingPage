@@ -1,5 +1,5 @@
 export type Locale = "en" | "km";
-export type Dataset = "projects" | "events" | "upcomingEvents";
+export type Dataset = "projects" | "events";
 export type FieldType = "text" | "number" | "boolean" | "string-array" | "date";
 
 export type FieldConfig = {
@@ -42,16 +42,15 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
     { key: "image", label: "Image URL", type: "text", required: true },
     { key: "date", label: "Date", type: "date", required: true },
     { key: "location", label: "Location", type: "text", required: true },
-    { key: "ctaLabel", label: "CTA Label", type: "text", required: true },
-    { key: "ctaHref", label: "CTA Href", type: "text", required: true, placeholder: "#contact" },
-  ],
-  upcomingEvents: [
-    { key: "eventDate", label: "Event Date", type: "date", required: true },
-    { key: "title", label: "Title", type: "text", required: true },
-    { key: "type", label: "Type", type: "text", required: true, placeholder: "Navathon" },
-    { key: "location", label: "Location", type: "text", required: true },
+    {
+      key: "mapLink",
+      label: "Google Maps Link",
+      type: "text",
+      required: false,
+      placeholder: "https://maps.google.com/...",
+    },
   ],
 };
 
-export const DATASETS: Dataset[] = ["projects", "events", "upcomingEvents"];
+export const DATASETS: Dataset[] = ["projects", "events"];
 export const LOCALES: Locale[] = ["en", "km"];

@@ -106,7 +106,7 @@ export default function AboutSection() {
                   alt="Save the Children"
                   width={160}
                   height={60}
-                  className="object-contain brightness-0 invert"
+                  className="h-auto w-auto max-h-[60px] max-w-[160px] object-contain brightness-0 invert"
                 />
               </div>
               <p className="text-red-100 text-sm leading-relaxed">

@@ -39,6 +39,8 @@ export type EventForm = {
   isPublished: boolean;
   createdAt?: number;
   updatedAt?: number;
+  /** Number of submissions — populated by the forms list API */
+  submissionCount?: number;
 };
 
 export type FormSubmission = {
