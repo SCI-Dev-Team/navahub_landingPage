@@ -1,0 +1,9 @@
+# Never upload local secrets: the deployment gets its settings from
+# Vercel → Project → Settings → Environment Variables instead.
+.env
+.env.*
+*.pem
+
+# Internal documents and one-off maintenance scripts aren't part of the site.
+documentation/
+scripts/

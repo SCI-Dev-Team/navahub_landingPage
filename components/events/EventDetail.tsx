@@ -28,6 +28,8 @@ import EventDocuments from "@/components/events/EventDocuments";
 import EventImage from "@/components/events/EventImage";
 import EventMentors from "@/components/events/EventMentors";
 import EventSectionNav from "@/components/events/EventSectionNav";
+import { EventLivestream, EventVideos } from "@/components/events/EventVideos";
+import { parseVideoUrl } from "@/lib/videoEmbed";
 
 type T = (key: string) => string;
 
@@ -64,9 +66,13 @@ export default function EventDetail({
   const documentItems = event.documentItems ?? [];
   const downloads = event.downloads ?? [];
   const hasAgenda = (event.days?.length ?? 0) > 0 || Boolean(event.highlights?.trim());
+  const hasLivestream = parseVideoUrl(event.livestreamUrl) !== null;
+  const hasVideos = (event.videos ?? []).some((v) => parseVideoUrl(v.url) !== null);
   const sections = [
     { id: "overview", label: t("events.overview") },
+    ...(hasLivestream ? [{ id: "livestream", label: t("events.livestream") }] : []),
     ...(hasAgenda ? [{ id: "agenda", label: t("events.agenda") }] : []),
+    ...(hasVideos ? [{ id: "videos", label: t("events.videos") }] : []),
     ...(mentors.length > 0 ? [{ id: "mentors", label: t("events.mentors") }] : []),
     ...(documentItems.length + downloads.length > 0 ? [{ id: "documents", label: t("events.documents") }] : []),
   ];
@@ -234,7 +240,9 @@ export default function EventDetail({
       </section>
 
       {sections.length > 1 && <EventSectionNav sections={sections} />}
+      <EventLivestream event={event} t={t} />
       <EventAgenda event={event} t={t} />
+      <EventVideos event={event} t={t} />
       <EventMentors mentors={mentors} t={t} />
       <EventDocuments items={documentItems} downloads={downloads} t={t} />
     </article>

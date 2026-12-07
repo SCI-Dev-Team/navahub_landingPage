@@ -1,4 +1,4 @@
-import type { EventDay, EventDocument, EventDocumentItem, EventMentor } from "@/lib/events";
+import type { EventDay, EventDocument, EventDocumentItem, EventMentor, EventVideo } from "@/lib/events";
 
 export type Locale = "en" | "km";
 export type Dataset = "projects" | "events";
@@ -10,13 +10,15 @@ export type FieldType =
   | "date"
   | "time"
   | "select"
+  | "video"
   | "agenda"
   | "mentors"
   | "document-items"
-  | "downloads";
+  | "downloads"
+  | "videos";
 
 /** Field types edited with their own list editor and stored as arrays of objects. */
-export const STRUCTURED_FIELD_TYPES: FieldType[] = ["agenda", "mentors", "document-items", "downloads"];
+export const STRUCTURED_FIELD_TYPES: FieldType[] = ["agenda", "mentors", "document-items", "downloads", "videos"];
 
 export type FieldOption = { value: string; label: string };
 
@@ -39,7 +41,14 @@ export type FieldConfig = {
 };
 
 /** A form value as edited in the admin: structured fields hold arrays of objects. */
-export type FieldValue = string | boolean | EventDay[] | EventMentor[] | EventDocumentItem[] | EventDocument[];
+export type FieldValue =
+  | string
+  | boolean
+  | EventDay[]
+  | EventMentor[]
+  | EventDocumentItem[]
+  | EventDocument[]
+  | EventVideo[];
 export type FieldValues = Record<string, FieldValue>;
 
 const CITY_HINTS: Record<string, string> = {
@@ -213,6 +222,24 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
       multiline: true,
       group: "After the event",
       hint: "Optional. Once filled in, a \"Highlights\" tab appears next to the agenda, e.g. attendance and key outcomes.",
+    },
+    {
+      key: "livestreamUrl",
+      label: "Livestream link",
+      type: "video",
+      required: false,
+      wide: true,
+      placeholder: "https://www.youtube.com/live/…  or  https://www.facebook.com/…/videos/…",
+      group: "Video",
+      hint: "YouTube or Facebook (the video must be public). Shown at the top of the event page, with a \"Live now\" badge while the event is on. For a YouTube channel's current stream you can also use youtube.com/channel/UC…/live.",
+    },
+    {
+      key: "videos",
+      label: "Videos",
+      type: "videos",
+      required: false,
+      group: "Video",
+      hint: "Recordings or highlight videos from YouTube or Facebook, shown as players on the event page.",
     },
     { key: "days", label: "Agenda", type: "agenda", required: false, group: "Agenda" },
     { key: "mentors", label: "Mentors", type: "mentors", required: false, group: "Mentors" },

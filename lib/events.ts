@@ -74,6 +74,15 @@ export type EventDocumentItem = {
   documents: EventDocument[];
 };
 
+/** A YouTube or Facebook video shown as an embedded player. */
+export type EventVideo = {
+  id: string;
+  /** Optional caption under the player */
+  title: string;
+  /** The video's normal YouTube or Facebook link */
+  url: string;
+};
+
 export type EventAnnouncement = {
   id: number;
   title: string;
@@ -105,4 +114,7 @@ export type EventAnnouncement = {
   documentItems?: EventDocumentItem[];
   /** General files, shown as "Downloads" */
   downloads?: EventDocument[];
+  /** YouTube or Facebook live link, shown at the top of the event page */
+  livestreamUrl?: string;
+  videos?: EventVideo[];
 };

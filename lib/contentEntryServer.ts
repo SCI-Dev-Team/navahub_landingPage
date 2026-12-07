@@ -1,6 +1,7 @@
 import { Timestamp } from "firebase-admin/firestore";
 import { DATASET_CONFIG, type Dataset, type FieldConfig, type Locale } from "@/lib/dataAdmin";
 import { MEDIA_PATH_RE } from "@/lib/media";
+import { parseVideoUrl } from "@/lib/videoEmbed";
 import {
   EVENT_SESSION_KINDS,
   type EventDay,
@@ -9,6 +10,7 @@ import {
   type EventMentor,
   type EventSession,
   type EventSessionKind,
+  type EventVideo,
 } from "@/lib/events";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,6 +23,7 @@ const MAX_MENTORS = 60;
 const MAX_DOCUMENT_ITEMS = 60;
 const MAX_DOCUMENTS_PER_ITEM = 20;
 const MAX_DOWNLOADS = 40;
+const MAX_VIDEOS = 30;
 
 export function timestampFromIso(isoDate: string): Timestamp {
   return Timestamp.fromDate(new Date(`${isoDate}T12:00:00`));
@@ -199,6 +202,24 @@ export function sanitizeDownloads(raw: unknown): EventDocument[] {
   return asList(raw, "Downloads", MAX_DOWNLOADS).map((d, i) => sanitizeDocument(d, `Download ${i + 1}`));
 }
 
+/** A YouTube or Facebook video link (empty allowed). */
+function cleanVideoUrl(raw: unknown, where: string): string {
+  const value = cleanText(raw, 2000);
+  if (value && !parseVideoUrl(value)) {
+    throw new Error(`${where} must be a YouTube or Facebook video link.`);
+  }
+  return value;
+}
+
+export function sanitizeVideos(raw: unknown): EventVideo[] {
+  return asList(raw, "Videos", MAX_VIDEOS).map((v, i) => {
+    const where = `Video ${i + 1}`;
+    const url = cleanVideoUrl(v.url, `${where}: link`);
+    if (!url) throw new Error(`${where}: a YouTube or Facebook link is required.`);
+    return { id: cleanId(v.id), title: cleanText(v.title, 200), url };
+  });
+}
+
 /** Validate one admin form value and convert it to what is stored in Firestore. */
 export function coerceFieldValue(field: FieldConfig, raw: unknown): unknown {
   if (field.type === "agenda") {
@@ -212,6 +233,12 @@ export function coerceFieldValue(field: FieldConfig, raw: unknown): unknown {
   }
   if (field.type === "downloads") {
     return sanitizeDownloads(raw);
+  }
+  if (field.type === "videos") {
+    return sanitizeVideos(raw);
+  }
+  if (field.type === "video") {
+    return cleanVideoUrl(raw, `"${field.label}"`);
   }
 
   if (field.type === "date") {

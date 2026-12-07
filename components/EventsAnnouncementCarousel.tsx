@@ -5,7 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { HiArrowRight, HiClock, HiComputerDesktop } from "react-icons/hi2";
 import type { EventAnnouncement } from "@/lib/events";
-import { formatEventDateRange, formatGmtOffset, formatTimeRange, parseUtcOffset } from "@/lib/eventSchedule";
+import { formatEventDateRange, formatGmtOffset, formatTimeRange, isEventLiveAt, parseUtcOffset } from "@/lib/eventSchedule";
+import { parseVideoUrl } from "@/lib/videoEmbed";
+import { LiveBadge } from "@/components/events/EventVideos";
+import { useNow } from "@/components/events/useNow";
 
 type Props = {
   event: EventAnnouncement | null;
@@ -21,6 +24,8 @@ function shouldDisableImageOptimization(src: string | undefined) {
 
 export default function EventsAnnouncementCarousel({ event, registerHref, t }: Props) {
   const disableOptimization = shouldDisableImageOptimization(event?.image);
+  const now = useNow();
+  const watchLive = Boolean(event && now !== null && parseVideoUrl(event.livestreamUrl) && isEventLiveAt(event, now));
   const timeRange = formatTimeRange(event?.startTime, event?.endTime);
   const offset = parseUtcOffset(event?.utcOffset);
   const modalityLabel = event?.modality ? t(`events.modality.${event.modality}`) : "";
@@ -51,6 +56,11 @@ export default function EventsAnnouncementCarousel({ event, registerHref, t }: P
             transition={{ duration: 0.4, ease: "easeOut" }}
             className="mt-6 flex flex-1 flex-col"
           >
+            {watchLive && (
+              <div className="mb-3">
+                <LiveBadge t={t} />
+              </div>
+            )}
             <h3 className="line-clamp-3 text-2xl font-black leading-tight tracking-tight text-[#222221] sm:text-3xl lg:text-[34px]">
               {event?.title}
             </h3>
@@ -120,6 +130,15 @@ export default function EventsAnnouncementCarousel({ event, registerHref, t }: P
 
             {event && (
               <div className="mt-6 flex flex-wrap items-center gap-3">
+                {watchLive && (
+                  <Link
+                    href={`/events/${event.id}#livestream`}
+                    className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#222221] px-5 py-2.5 text-sm font-bold text-white transition-all hover:bg-black active:scale-[0.97]"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#DA291C]" />
+                    {t("events.watchLive")}
+                  </Link>
+                )}
                 {/* Register button — shown when the event is linked to a published form */}
                 {registerHref && (
                   <a

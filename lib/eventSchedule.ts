@@ -1,5 +1,5 @@
-import { toJsDate } from "@/lib/datetime";
-import type { EventDay, EventDocument, EventSession } from "@/lib/events";
+import { toIsoDateInput, toJsDate } from "@/lib/datetime";
+import type { EventAnnouncement, EventDay, EventDocument, EventSession } from "@/lib/events";
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const OFFSET_RE = /^([+-])(\d{2}):(\d{2})$/;
@@ -168,4 +168,39 @@ export function documentFormat(doc: Pick<EventDocument, "format" | "url">): stri
   } catch {
     return "";
   }
+}
+
+const LIVE_LEAD_MS = 15 * 60_000;
+const DAY_MS = 86_400_000;
+
+function minutesOf(time: string | undefined, fallback: number): number {
+  const match = time ? TIME_RE.exec(time) : null;
+  return match ? Number(match[1]) * 60 + Number(match[2]) : fallback;
+}
+
+/**
+ * Whether the event is on at `now`: on one of its days, between its daily start and end time,
+ * in the venue's time zone (from 15 minutes before the start, as streams often begin early).
+ * Without times the whole day counts; without a time zone the visitor's own zone is used.
+ */
+export function isEventLiveAt(
+  event: Pick<EventAnnouncement, "date" | "endDate" | "startTime" | "endTime" | "utcOffset">,
+  now: number,
+): boolean {
+  const first = ISO_DATE_RE.exec(toIsoDateInput(event.date));
+  if (!first) return false;
+  const last = ISO_DATE_RE.exec(toIsoDateInput(event.endDate)) ?? first;
+  const offset = parseUtcOffset(event.utcOffset) ?? -new Date(now).getTimezoneOffset();
+  const startMin = minutesOf(event.startTime, 0);
+  let endMin = minutesOf(event.endTime, 24 * 60 - 1);
+  if (endMin <= startMin) endMin += 24 * 60; // runs past midnight
+
+  const firstDay = Date.UTC(Number(first[1]), Number(first[2]) - 1, Number(first[3]));
+  const lastDay = Date.UTC(Number(last[1]), Number(last[2]) - 1, Number(last[3]));
+  for (let day = firstDay, i = 0; day <= lastDay && i < 62; day += DAY_MS, i++) {
+    const start = day + (startMin - offset) * 60_000;
+    const end = day + (endMin - offset) * 60_000;
+    if (now >= start - LIVE_LEAD_MS && now <= end) return true;
+  }
+  return false;
 }

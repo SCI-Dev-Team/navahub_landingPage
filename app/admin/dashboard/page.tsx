@@ -16,7 +16,7 @@ import {
   type Locale,
 } from "@/lib/dataAdmin";
 import type { AdminEntry } from "@/lib/contentApi";
-import type { EventDay, EventDocument, EventDocumentItem, EventMentor } from "@/lib/events";
+import type { EventDay, EventDocument, EventDocumentItem, EventMentor, EventVideo } from "@/lib/events";
 import {
   createBilingualContentEntry,
   createContentEntry,
@@ -30,6 +30,7 @@ import AdminShell, { AdminPanel } from "@/components/AdminShell";
 import EventAgendaEditor from "@/components/admin/EventAgendaEditor";
 import EventMentorsEditor from "@/components/admin/EventMentorsEditor";
 import { DocumentItemsEditor, DownloadsEditor } from "@/components/admin/EventDocumentsEditor";
+import { VideoLinkInput, VideosEditor } from "@/components/admin/EventVideoFields";
 
 const PIN_SESSION_KEY = "navahub_pin_verified";
 
@@ -53,6 +54,7 @@ function isSharedField(field: FieldConfig): boolean {
     field.type === "date" ||
     field.type === "time" ||
     field.type === "select" ||
+    field.type === "video" ||
     isStructured(field) ||
     field.type === "number" ||
     field.key === "image" ||
@@ -114,6 +116,14 @@ function FieldInput({
     return (
       <DownloadsEditor documents={list as EventDocument[]} onChange={(documents) => onChange(field.key, documents)} />
     );
+  }
+
+  if (field.type === "videos") {
+    return <VideosEditor videos={list as EventVideo[]} onChange={(videos) => onChange(field.key, videos)} />;
+  }
+
+  if (field.type === "video") {
+    return <VideoLinkInput value={text} placeholder={field.placeholder} onChange={(v) => onChange(field.key, v)} />;
   }
 
   if (field.type === "boolean") {
@@ -192,7 +202,7 @@ function FieldInputs({
         const structured = isStructured(field);
         const isWide = field.wide || field.multiline || structured;
         // List editors have their own inputs, so they can't sit inside a <label>.
-        const Wrapper = structured ? "div" : "label";
+        const Wrapper = structured || field.type === "video" ? "div" : "label";
         // "Agenda" and "Mentors" are already named by their group heading.
         const showLabel = field.label !== field.group;
         return (
