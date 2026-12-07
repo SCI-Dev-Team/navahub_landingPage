@@ -65,7 +65,7 @@ export default function AdminLoginPage() {
               <rect x="16" y="16" width="9" height="9" rx="2" fill="white" />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold text-neutral-900">NavaHub Admin</h1>
+          <h1 className="text-2xl font-bold text-neutral-900">Children Week Admin</h1>
           <p className="mt-1 text-sm text-neutral-500">Sign in to manage content</p>
         </div>
 

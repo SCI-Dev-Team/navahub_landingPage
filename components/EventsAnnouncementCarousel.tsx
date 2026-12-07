@@ -2,9 +2,10 @@
 
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { HiArrowRight } from "react-icons/hi2";
+import Link from "next/link";
+import { HiArrowRight, HiClock, HiComputerDesktop } from "react-icons/hi2";
 import type { EventAnnouncement } from "@/lib/events";
-import { formatEventAnnouncementDate } from "@/lib/datetime";
+import { formatEventDateRange, formatGmtOffset, formatTimeRange, parseUtcOffset } from "@/lib/eventSchedule";
 
 type Props = {
   event: EventAnnouncement | null;
@@ -20,6 +21,12 @@ function shouldDisableImageOptimization(src: string | undefined) {
 
 export default function EventsAnnouncementCarousel({ event, registerHref, t }: Props) {
   const disableOptimization = shouldDisableImageOptimization(event?.image);
+  const timeRange = formatTimeRange(event?.startTime, event?.endTime);
+  const offset = parseUtcOffset(event?.utcOffset);
+  const modalityLabel = event?.modality ? t(`events.modality.${event.modality}`) : "";
+  // An online event's location is often just "Online"; don't show the same word twice.
+  const showLocation =
+    Boolean(event?.location) && event?.location.trim().toLowerCase() !== modalityLabel.toLowerCase();
 
   return (
     <div className="overflow-hidden border border-gray-200/80 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.09)]">
@@ -68,10 +75,25 @@ export default function EventsAnnouncementCarousel({ event, registerHref, t }: P
                     d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                   />
                 </svg>
-                {event ? formatEventAnnouncementDate(event.date) : ""}
+                {event ? formatEventDateRange(event.date, event.endDate) : ""}
               </span>
 
-              {event?.location && (
+              {timeRange && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold tabular-nums text-[#4A4F53]">
+                  <HiClock className="h-3.5 w-3.5 flex-shrink-0 text-[#999999]" />
+                  {timeRange}
+                  {offset !== null ? ` ${formatGmtOffset(offset)}` : ""}
+                </span>
+              )}
+
+              {modalityLabel && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#4A4F53]">
+                  <HiComputerDesktop className="h-3.5 w-3.5 flex-shrink-0 text-[#999999]" />
+                  {modalityLabel}
+                </span>
+              )}
+
+              {event && showLocation && (
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#4A4F53]">
                   <svg
                     className="h-3.5 w-3.5 flex-shrink-0 text-[#999999]"
@@ -96,15 +118,30 @@ export default function EventsAnnouncementCarousel({ event, registerHref, t }: P
               )}
             </div>
 
-            {/* Register button — shown when the event is linked to a published form */}
-            {registerHref && (
-              <a
-                href={registerHref}
-                className="mt-6 inline-flex w-fit items-center gap-2 rounded-xl bg-[#DA291C] px-5 py-2.5 text-sm font-bold text-white shadow-[0_4px_14px_rgba(218,41,28,0.28)] transition-all hover:bg-[#A51414] hover:shadow-[0_6px_20px_rgba(218,41,28,0.35)] active:scale-[0.97]"
-              >
-                {t("events.register")}
-                <HiArrowRight className="h-4 w-4" />
-              </a>
+            {event && (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                {/* Register button — shown when the event is linked to a published form */}
+                {registerHref && (
+                  <a
+                    href={registerHref}
+                    className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#DA291C] px-5 py-2.5 text-sm font-bold text-white shadow-[0_4px_14px_rgba(218,41,28,0.28)] transition-all hover:bg-[#A51414] hover:shadow-[0_6px_20px_rgba(218,41,28,0.35)] active:scale-[0.97]"
+                  >
+                    {t("events.register")}
+                    <HiArrowRight className="h-4 w-4" />
+                  </a>
+                )}
+                <Link
+                  href={`/events/${event.id}`}
+                  className={
+                    registerHref
+                      ? "inline-flex w-fit items-center gap-2 rounded-xl border border-[#DA291C]/30 px-5 py-2.5 text-sm font-bold text-[#DA291C] transition-all hover:border-[#DA291C] hover:bg-[#DA291C]/[0.04]"
+                      : "inline-flex w-fit items-center gap-2 rounded-xl bg-[#DA291C] px-5 py-2.5 text-sm font-bold text-white shadow-[0_4px_14px_rgba(218,41,28,0.28)] transition-all hover:bg-[#A51414] hover:shadow-[0_6px_20px_rgba(218,41,28,0.35)] active:scale-[0.97]"
+                  }
+                >
+                  {t("events.viewDetails")}
+                  <HiArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
             )}
           </motion.div>
         </div>

@@ -1113,7 +1113,7 @@ export default function AdminFormsPage() {
                         type="text"
                         value={draft.title}
                         onChange={(e) => setDraft((p) => ({ ...p, title: e.target.value }))}
-                        placeholder="e.g. Navathon 2026 Registration"
+                        placeholder="e.g. Children Week 2027 Registration"
                         className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-[#DA291C] focus:ring-2 focus:ring-[#DA291C]/20"
                       />
                     </label>

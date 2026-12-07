@@ -11,7 +11,7 @@ export default function ContactSection() {
   const [submitted, setSubmitted] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const contactInfo = [
-    { icon: <HiEnvelope className="w-5 h-5" />, label: t("contact.info.email"), value: "cambodia@navahub.org" },
+    { icon: <HiEnvelope className="w-5 h-5" />, label: t("contact.info.email"), value: "childrenweek@example.org" },
     { icon: <HiPhone className="w-5 h-5" />, label: t("contact.info.phone"), value: "+855 12 345 678" },
     {
       icon: <HiMapPin className="w-5 h-5" />,

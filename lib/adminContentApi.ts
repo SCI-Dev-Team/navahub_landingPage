@@ -1,5 +1,5 @@
 import type { User } from "firebase/auth";
-import type { Dataset, Locale } from "@/lib/dataAdmin";
+import type { Dataset, FieldValues, Locale } from "@/lib/dataAdmin";
 import type { AdminEntry } from "@/lib/contentApi";
 
 async function authHeaders(user: User): Promise<HeadersInit> {
@@ -32,7 +32,7 @@ export async function createContentEntry(
   payload: {
     dataset: Dataset;
     locale: Locale;
-    values: Record<string, string | boolean>;
+    values: FieldValues;
     /** Reuse an existing entry's id to attach a translation instead of a new record. */
     id?: number;
   },
@@ -47,8 +47,8 @@ export async function createBilingualContentEntry(
   user: User,
   payload: {
     dataset: Dataset;
-    enValues: Record<string, string | boolean>;
-    kmValues: Record<string, string | boolean>;
+    enValues: FieldValues;
+    kmValues: FieldValues;
   },
 ): Promise<{ id: number }> {
   return apiFetch(user, "/api/admin/data", {
@@ -62,7 +62,7 @@ export async function updateContentEntry(
   payload: {
     dataset: Dataset;
     docId: string;
-    values: Record<string, string | boolean>;
+    values: FieldValues;
   },
 ): Promise<void> {
   await apiFetch(user, "/api/admin/data", {
@@ -74,4 +74,19 @@ export async function updateContentEntry(
 export async function deleteContentEntry(user: User, dataset: Dataset, docId: string): Promise<void> {
   const params = new URLSearchParams({ dataset, docId });
   await apiFetch(user, `/api/admin/data?${params}`, { method: "DELETE" });
+}
+
+/** Upload an image (already resized in the browser); returns its public /api/media/<id> path. */
+export async function uploadImage(user: User, image: Blob): Promise<string> {
+  const token = await user.getIdToken();
+  const res = await fetch("/api/admin/media", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": image.type || "application/octet-stream" },
+    body: image,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(typeof json.error === "string" ? json.error : "Upload failed.");
+  }
+  return json.url as string;
 }

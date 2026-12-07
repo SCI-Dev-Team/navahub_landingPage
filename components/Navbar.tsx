@@ -26,7 +26,7 @@ export default function Navbar() {
       label: t("hero.eventsAnnouncement"),
       href: isHome ? "#events-announcement" : "/#events-announcement",
     },
-    { label: t("nav.projects"), href: isHome ? "#projects" : "/projects" },
+    { label: t("nav.projects"), href: isHome ? "#projects" : "/#projects" },
     { label: t("nav.about"), href: isHome ? "#about" : "/#about" },
     { label: t("nav.contact"), href: isHome ? "#contact" : "/#contact" },
   ];

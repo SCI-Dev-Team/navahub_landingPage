@@ -52,9 +52,9 @@ const googleSans = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "NavaHub Cambodia | Save the Children",
+  title: "Children Week Cambodia | Save the Children",
   description:
-    "NavaHub Cambodia connects young people, communities, and partners to co-create practical digital solutions for children across Cambodia.",
+    "Children Week Cambodia connects children, young people, communities, and partners to co-create practical digital solutions for children across Cambodia.",
 };
 
 export default function RootLayout({

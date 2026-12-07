@@ -46,6 +46,12 @@ html.locale-km h6 {
   letter-spacing: 0;
 }
 
+/* Letter-spacing pulls Khmer vowel signs away from their consonants, so drop the
+   tracking-* utilities (used on small uppercase labels) when the page is in Khmer. */
+html.locale-km [class*="tracking-"] {
+  letter-spacing: 0;
+}
+
 @keyframes blob {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33%       { transform: translate(30px, -20px) scale(1.05); }

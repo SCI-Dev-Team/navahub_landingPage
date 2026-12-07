@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { DATASET_CONFIG, type Dataset, type Locale } from "@/lib/dataAdmin";
-import { buildContentEntry, coerceFieldValue, timestampFromIso } from "@/lib/contentEntryServer";
+import { DATASET_CONFIG, type Dataset, type FieldValues, type Locale } from "@/lib/dataAdmin";
+import { buildContentEntry, buildFieldValues } from "@/lib/contentEntryServer";
 import { getAdminDb, requireAdminToken } from "@/lib/firebaseAdmin";
 
 export const runtime = "nodejs";
@@ -69,9 +69,9 @@ export async function POST(request: Request) {
       dataset?: Dataset;
       locale?: Locale;
       id?: number;
-      values?: Record<string, string | boolean>;
-      enValues?: Record<string, string | boolean>;
-      kmValues?: Record<string, string | boolean>;
+      values?: FieldValues;
+      enValues?: FieldValues;
+      kmValues?: FieldValues;
     };
 
     if (!body.dataset || !isDataset(body.dataset)) {
@@ -115,7 +115,7 @@ export async function PUT(request: Request) {
     const body = (await request.json()) as {
       dataset?: Dataset;
       docId?: string;
-      values?: Record<string, string | boolean>;
+      values?: FieldValues;
     };
 
     if (!body.dataset || !isDataset(body.dataset)) {
@@ -125,17 +125,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Missing document id." }, { status: 400 });
     }
 
-    const fields = DATASET_CONFIG[body.dataset];
-    const nextValues: Record<string, unknown> = {};
-
-    for (const field of fields) {
-      const coerced = coerceFieldValue(field, body.values?.[field.key]);
-      if (field.type === "date") {
-        nextValues[field.key] = timestampFromIso(String(coerced));
-        continue;
-      }
-      nextValues[field.key] = coerced;
-    }
+    const nextValues = buildFieldValues(body.dataset, body.values ?? {});
 
     const db = getAdminDb();
     await db.collection(body.dataset).doc(body.docId).update(nextValues);

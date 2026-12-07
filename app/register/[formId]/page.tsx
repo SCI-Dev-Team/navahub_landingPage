@@ -377,7 +377,7 @@ export default function RegisterPage({
             {/* Footer */}
             <div className="flex items-center justify-center border-t border-[#f3f4f6] bg-[#fafafa] px-6 py-3">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9ca3af]">
-                NavaHub · Save the Children
+                Children Week · Save the Children
               </span>
             </div>
           </div>

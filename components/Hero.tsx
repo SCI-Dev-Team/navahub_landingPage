@@ -57,7 +57,8 @@ export default function Hero() {
     );
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
-    const future = byDate.filter((e) => eventDateMs(e.date) >= startOfToday.getTime());
+    // A multi-day event stays "upcoming" until its last day has passed.
+    const future = byDate.filter((e) => eventDateMs(e.endDate ?? e.date) >= startOfToday.getTime());
     return future.length ? future : byDate;
   }, [announcementEvents]);
 

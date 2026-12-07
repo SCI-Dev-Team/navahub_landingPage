@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { motion } from "framer-motion";
+import { HiArrowRight } from "react-icons/hi2";
 import { useI18n } from "@/components/I18nProvider";
 import type { EventAnnouncement } from "@/lib/events";
 import { eventDisplayParts } from "@/lib/datetime";
+import { formatEventDateRange } from "@/lib/eventSchedule";
 
 function roman(n: number) {
   const map: Record<number, string> = {
@@ -57,9 +60,9 @@ export default function UpcomingEventsTimeline({
                 <span className="text-sm font-extrabold text-white">{roman(idx + 1)}</span>
               </div>
 
-              <div className="flex-1">
+              <Link href={`/events/${event.id}`} className="group block flex-1">
                 {/* White card with red left border accent */}
-                <div className="bg-white border border-gray-100 border-l-4 border-l-[#DA291C] shadow-sm px-5 py-4 transition-all hover:shadow-md hover:border-l-[#A51414]">
+                <div className="bg-white border border-gray-100 border-l-4 border-l-[#DA291C] shadow-sm px-5 py-4 transition-all group-hover:shadow-md group-hover:border-l-[#A51414]">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                     {/* Date badge — small red bg with white text (compliant: compact badge, not large text block) */}
                     <div className="w-20 sm:w-22 rounded-lg bg-[#DA291C] px-3 py-2 text-center shrink-0">
@@ -76,16 +79,29 @@ export default function UpcomingEventsTimeline({
 
                     {/* Title — dark text on white bg */}
                     <div className="flex-1">
-                      <div className="text-base sm:text-lg font-bold text-[#222221] leading-snug">
+                      <div className="text-base sm:text-lg font-bold text-[#222221] leading-snug transition-colors group-hover:text-[#DA291C]">
                         {event.title}
                       </div>
-                      {event.location && (
-                        <p className="text-sm text-[#4A4F53] mt-1">{event.location}</p>
-                      )}
+                      <p className="text-sm text-[#4A4F53] mt-1">
+                        {[
+                          event.endDate ? formatEventDateRange(event.date, event.endDate) : "",
+                          event.location,
+                          event.modality ? t(`events.modality.${event.modality}`) : "",
+                        ]
+                          .filter(Boolean)
+                          // An online event's location is often just "Online"; show it once.
+                          .filter((part, i, parts) => parts.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === i)
+                          .join(" · ")}
+                      </p>
                     </div>
+
+                    <span className="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold text-[#DA291C] shrink-0">
+                      {t("events.viewDetails")}
+                      <HiArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                    </span>
                   </div>
                 </div>
-              </div>
+              </Link>
             </motion.li>
           );
         })}

@@ -4,8 +4,19 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { clientAuth } from "@/lib/firebaseClient";
-import { DATASET_CONFIG, DATASETS, LOCALES, type Dataset, type FieldConfig, type Locale } from "@/lib/dataAdmin";
+import {
+  DATASET_CONFIG,
+  DATASETS,
+  LOCALES,
+  STRUCTURED_FIELD_TYPES,
+  type Dataset,
+  type FieldConfig,
+  type FieldValue,
+  type FieldValues,
+  type Locale,
+} from "@/lib/dataAdmin";
 import type { AdminEntry } from "@/lib/contentApi";
+import type { EventDay, EventDocument, EventDocumentItem, EventMentor } from "@/lib/events";
 import {
   createBilingualContentEntry,
   createContentEntry,
@@ -16,26 +27,41 @@ import {
 import { toIsoDateInput } from "@/lib/datetime";
 import { toastError, toastSuccess } from "@/lib/toast";
 import AdminShell, { AdminPanel } from "@/components/AdminShell";
+import EventAgendaEditor from "@/components/admin/EventAgendaEditor";
+import EventMentorsEditor from "@/components/admin/EventMentorsEditor";
+import { DocumentItemsEditor, DownloadsEditor } from "@/components/admin/EventDocumentsEditor";
 
 const PIN_SESSION_KEY = "navahub_pin_verified";
 
-function defaultValues(fields: FieldConfig[]): Record<string, string | boolean> {
-  return fields.reduce<Record<string, string | boolean>>((acc, field) => {
-    acc[field.key] = field.type === "boolean" ? false : "";
+function defaultValues(fields: FieldConfig[]): FieldValues {
+  return fields.reduce<FieldValues>((acc, field) => {
+    acc[field.key] = field.type === "boolean" ? false : isStructured(field) ? [] : "";
     return acc;
   }, {});
 }
 
-// Fields whose value is the same across languages (image, dates, numbers, links).
-// These are entered once in English and copied to the Khmer version automatically.
+// Agenda, mentors and documents: lists of objects with their own editors.
+function isStructured(field: FieldConfig): boolean {
+  return STRUCTURED_FIELD_TYPES.includes(field.type);
+}
+
+// Fields whose value is the same across languages (image, dates, times, choices,
+// numbers, links, agenda, mentors, documents). These are entered once in English
+// and copied to the Khmer version automatically.
 function isSharedField(field: FieldConfig): boolean {
   return (
     field.type === "date" ||
+    field.type === "time" ||
+    field.type === "select" ||
+    isStructured(field) ||
     field.type === "number" ||
     field.key === "image" ||
     field.key === "externalLink"
   );
 }
+
+const inputClass =
+  "w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2";
 
 // Format a raw Firestore value for display inside a table cell.
 function formatCellValue(field: FieldConfig, raw: unknown): string {
@@ -47,6 +73,107 @@ function formatCellValue(field: FieldConfig, raw: unknown): string {
   return typeof raw === "string" ? raw : String(raw);
 }
 
+function FieldInput({
+  field,
+  value,
+  values,
+  onChange,
+  required,
+}: {
+  field: FieldConfig;
+  value: FieldValue | undefined;
+  values: FieldValues;
+  onChange: (key: string, value: FieldValue) => void;
+  required: boolean;
+}) {
+  const text = typeof value === "string" ? value : "";
+
+  const list = Array.isArray(value) ? value : [];
+
+  if (field.type === "agenda") {
+    return (
+      <EventAgendaEditor
+        days={list as EventDay[]}
+        onChange={(days) => onChange(field.key, days)}
+        startDate={typeof values.date === "string" ? values.date : undefined}
+      />
+    );
+  }
+
+  if (field.type === "mentors") {
+    return <EventMentorsEditor mentors={list as EventMentor[]} onChange={(mentors) => onChange(field.key, mentors)} />;
+  }
+
+  if (field.type === "document-items") {
+    return (
+      <DocumentItemsEditor items={list as EventDocumentItem[]} onChange={(items) => onChange(field.key, items)} />
+    );
+  }
+
+  if (field.type === "downloads") {
+    return (
+      <DownloadsEditor documents={list as EventDocument[]} onChange={(documents) => onChange(field.key, documents)} />
+    );
+  }
+
+  if (field.type === "boolean") {
+    return (
+      <div className="flex h-[42px] items-center rounded-xl border border-neutral-300 bg-white px-3">
+        <input
+          type="checkbox"
+          className="h-5 w-5 rounded border border-neutral-300 accent-[#DA291C]"
+          checked={Boolean(value)}
+          onChange={(event) => onChange(field.key, event.target.checked)}
+        />
+      </div>
+    );
+  }
+
+  if (field.type === "select") {
+    return (
+      <select
+        required={required}
+        value={text}
+        onChange={(event) => onChange(field.key, event.target.value)}
+        className={inputClass}
+      >
+        <option value="">{field.placeholder ?? "Select…"}</option>
+        {(field.options ?? []).map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  if (field.multiline) {
+    return (
+      <textarea
+        required={required}
+        value={text}
+        placeholder={field.placeholder}
+        onChange={(event) => onChange(field.key, event.target.value)}
+        rows={5}
+        className={`${inputClass} resize-y`}
+      />
+    );
+  }
+
+  const inputType =
+    field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "time" ? "time" : "text";
+  return (
+    <input
+      type={inputType}
+      required={required}
+      value={text}
+      placeholder={field.placeholder}
+      onChange={(event) => onChange(field.key, event.target.value)}
+      className={inputClass}
+    />
+  );
+}
+
 function FieldInputs({
   fields,
   values,
@@ -54,45 +181,50 @@ function FieldInputs({
   required = true,
 }: {
   fields: FieldConfig[];
-  values: Record<string, string | boolean>;
-  onChange: (key: string, value: string | boolean) => void;
+  values: FieldValues;
+  onChange: (key: string, value: FieldValue) => void;
   required?: boolean;
 }) {
   return (
     <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
-      {fields.map((field) => (
-        <label key={field.key} className={`space-y-1.5 ${field.key === "description" ? "sm:col-span-2" : ""}`}>
-          <span className="text-sm font-medium text-neutral-700">{field.label}</span>
-          {field.type === "boolean" ? (
-            <div className="flex h-[42px] items-center rounded-xl border border-neutral-300 bg-white px-3">
-              <input
-                type="checkbox"
-                className="h-5 w-5 rounded border border-neutral-300 accent-[#DA291C]"
-                checked={Boolean(values[field.key])}
-                onChange={(event) => onChange(field.key, event.target.checked)}
+      {fields.map((field, index) => {
+        const showGroupHeading = field.group && field.group !== fields[index - 1]?.group;
+        const structured = isStructured(field);
+        const isWide = field.wide || field.multiline || structured;
+        // List editors have their own inputs, so they can't sit inside a <label>.
+        const Wrapper = structured ? "div" : "label";
+        // "Agenda" and "Mentors" are already named by their group heading.
+        const showLabel = field.label !== field.group;
+        return (
+          <div key={field.key} className="contents">
+            {showGroupHeading && (
+              <h4
+                className={`sm:col-span-2 border-b border-neutral-100 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500 ${
+                  index === 0 ? "" : "mt-3"
+                }`}
+              >
+                {field.group}
+              </h4>
+            )}
+            <Wrapper className={`block space-y-1.5 ${isWide ? "sm:col-span-2" : ""}`}>
+              {showLabel && (
+                <span className="text-sm font-medium text-neutral-700">
+                  {field.label}
+                  {required && field.required ? <span className="text-red-500"> *</span> : null}
+                </span>
+              )}
+              <FieldInput
+                field={field}
+                value={values[field.key]}
+                values={values}
+                onChange={onChange}
+                required={required && field.required}
               />
-            </div>
-          ) : field.key === "description" ? (
-            <textarea
-              required={required && field.required}
-              value={String(values[field.key] ?? "")}
-              placeholder={field.placeholder}
-              onChange={(event) => onChange(field.key, event.target.value)}
-              rows={5}
-              className="w-full resize-y rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
-            />
-          ) : (
-            <input
-              type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
-              required={required && field.required}
-              value={String(values[field.key] ?? "")}
-              placeholder={field.placeholder}
-              onChange={(event) => onChange(field.key, event.target.value)}
-              className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-800 outline-none ring-[#DA291C]/20 transition focus:border-[#DA291C] focus:ring-2"
-            />
-          )}
-        </label>
-      ))}
+              {field.hint ? <span className="block text-xs text-neutral-500">{field.hint}</span> : null}
+            </Wrapper>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -110,12 +242,12 @@ export default function AdminDashboardPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AdminEntry | null>(null);
-  const [values, setValues] = useState<Record<string, string | boolean>>(() =>
+  const [values, setValues] = useState<FieldValues>(() =>
     defaultValues(DATASET_CONFIG.projects),
   );
   // Optional Khmer version when creating/editing an entry in English.
   const [addKhmer, setAddKhmer] = useState(false);
-  const [kmValues, setKmValues] = useState<Record<string, string | boolean>>(() =>
+  const [kmValues, setKmValues] = useState<FieldValues>(() =>
     defaultValues(DATASET_CONFIG.projects),
   );
   // Doc id of the existing Khmer translation when editing (null = none yet → will create).
@@ -165,11 +297,11 @@ export default function AdminDashboardPage() {
     setViewMode("list");
   }
 
-  function updateValue(key: string, value: string | boolean) {
+  function updateValue(key: string, value: FieldValue) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
 
-  function updateKmValue(key: string, value: string | boolean) {
+  function updateKmValue(key: string, value: FieldValue) {
     setKmValues((prev) => ({ ...prev, [key]: value }));
   }
 
@@ -205,10 +337,12 @@ export default function AdminDashboardPage() {
   }
 
   function valuesFromEntry(entry: AdminEntry, activeFields: FieldConfig[]) {
-    return activeFields.reduce<Record<string, string | boolean>>((acc, field) => {
+    return activeFields.reduce<FieldValues>((acc, field) => {
       const raw = entry.values[field.key];
       if (field.type === "date") {
         acc[field.key] = toIsoDateInput(raw);
+      } else if (isStructured(field)) {
+        acc[field.key] = Array.isArray(raw) ? (raw as FieldValue) : [];
       } else if (field.type === "boolean") {
         acc[field.key] = raw === true;
       } else if (field.type === "string-array") {
@@ -255,7 +389,7 @@ export default function AdminDashboardPage() {
   // Keep language-neutral fields (image, date, external link, numbers) identical
   // across locales by pushing the English values onto the Khmer counterpart doc.
   // Returns true if a Khmer counterpart existed and was updated.
-  async function syncSharedFieldsToKhmer(activeUser: User, entryId: number, enValues: Record<string, string | boolean>) {
+  async function syncSharedFieldsToKhmer(activeUser: User, entryId: number, enValues: FieldValues) {
     const kmEntries = await fetchDatasetEntries(activeUser, dataset, "km");
     const counterpart = kmEntries.find((e) => e.id === entryId);
     if (!counterpart) return false;
@@ -608,7 +742,8 @@ export default function AdminDashboardPage() {
                           )}
                         </span>
                         <p className="mt-1.5 text-xs text-neutral-500">
-                          Image and date are shared with the English version.
+                          Shared with the English version:{" "}
+                          {fields.filter(isSharedField).map((field) => field.label).join(", ")}.
                         </p>
                       </div>
                       <FieldInputs fields={khmerFields} values={kmValues} onChange={updateKmValue} />
