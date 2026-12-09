@@ -85,8 +85,8 @@ export default function Home() {
 
       {/* Hero */}
       <section className="overflow-hidden bg-cw-paper">
-        <div className="mx-auto grid max-w-[1400px] md:min-h-[610px] md:grid-cols-[1.05fr_1fr]">
-          <div className="px-[25px] py-[45px] md:pb-[60px] md:pl-[max(32px,calc((100vw_-_1200px)/2))] md:pr-6 md:pt-[75px]">
+        <div className="grid md:min-h-[610px] md:grid-cols-[1.05fr_1fr]">
+          <div className="px-[25px] py-[45px] md:pb-[60px] md:pl-[max(32px,calc((100vw_-_1200px)/2_+_32px))] md:pr-6 md:pt-[75px]">
             <Eyebrow>{tx("Children Week 2026", "សប្តាហ៍កុមារ ២០២៦")}</Eyebrow>
             <H1>{tx("Safe, Resilient Futures for Every Child", "អនាគតប្រកបដោយសុវត្ថិភាព និងភាពធន់សម្រាប់កុមារគ្រប់រូប")}</H1>
             <Lead>
