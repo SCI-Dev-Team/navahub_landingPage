@@ -150,10 +150,21 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Missing document id." }, { status: 400 });
     }
 
+    // A record is stored once per language (same numeric `id`); delete every copy so the
+    // other language doesn't keep showing a record the admin removed.
     const db = getAdminDb();
-    await db.collection(dataset).doc(docId).delete();
+    const target = await db.collection(dataset).doc(docId).get();
+    if (!target.exists) {
+      return NextResponse.json({ error: "Record not found." }, { status: 404 });
+    }
+    const id = target.data()?.id;
+    const copies =
+      typeof id === "number" ? (await db.collection(dataset).where("id", "==", id).get()).docs.map((d) => d.ref) : [target.ref];
+    const batch = db.batch();
+    for (const ref of copies) batch.delete(ref);
+    await batch.commit();
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, deleted: copies.length });
   } catch (error) {
     return apiError(error);
   }

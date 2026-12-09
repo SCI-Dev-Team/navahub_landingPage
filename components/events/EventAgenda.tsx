@@ -73,11 +73,11 @@ function SessionCard({ session, wide, t }: { session: EventSession; wide: boolea
   const speakers = session.speakers.filter(Boolean);
   const hasActions = speakers.length > 0 || session.recordingUrl || session.slidesUrl;
   const actionClass =
-    "inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-[#222221] transition hover:border-[#DA291C] hover:text-[#DA291C]";
+    "inline-flex items-center gap-1.5 rounded-lg border border-cw-line px-3 py-1.5 text-xs font-semibold text-cw-ink transition hover:border-cw-green hover:text-cw-green";
 
   return (
     <article
-      className={`flex flex-col overflow-hidden border border-t-4 border-gray-200 bg-white shadow-sm ${style.border} ${
+      className={`flex flex-col overflow-hidden border border-t-4 border-cw-line bg-white shadow-sm ${style.border} ${
         wide ? "md:flex-row" : ""
       }`}
     >
@@ -91,13 +91,13 @@ function SessionCard({ session, wide, t }: { session: EventSession; wide: boolea
         <span className={`inline-flex w-fit rounded px-2 py-1 text-[11px] font-bold uppercase tracking-wider ${style.chip}`}>
           {session.label || t(`events.kind.${session.kind}`)}
         </span>
-        <h4 className="mt-3 text-lg font-bold leading-snug text-[#222221]">{session.title}</h4>
+        <h4 className="mt-3 text-lg font-bold leading-snug text-cw-ink">{session.title}</h4>
 
         {session.description && (
           <>
             <p
               ref={descriptionRef}
-              className={`mt-3 whitespace-pre-line text-sm leading-relaxed text-[#4A4F53] ${
+              className={`mt-3 whitespace-pre-line text-sm leading-relaxed text-cw-muted ${
                 expanded ? "" : "line-clamp-4"
               }`}
             >
@@ -108,7 +108,7 @@ function SessionCard({ session, wide, t }: { session: EventSession; wide: boolea
                 type="button"
                 onClick={() => setExpanded((v) => !v)}
                 aria-expanded={expanded}
-                className="mt-2 w-fit text-sm font-semibold text-[#DA291C] hover:text-[#A51414]"
+                className="mt-2 w-fit text-sm font-semibold text-cw-green hover:text-cw-deep"
               >
                 {expanded ? t("events.readLess") : t("events.readMore")}
               </button>
@@ -145,10 +145,10 @@ function SessionCard({ session, wide, t }: { session: EventSession; wide: boolea
               )}
             </div>
             {showSpeakers && (
-              <ul className="mt-3 space-y-1.5 text-sm text-[#4A4F53]">
+              <ul className="mt-3 space-y-1.5 text-sm text-cw-muted">
                 {speakers.map((speaker, i) => (
                   <li key={i} className="flex gap-2">
-                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#DA291C]" aria-hidden />
+                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-cw-red" aria-hidden />
                     {speaker}
                   </li>
                 ))}
@@ -168,13 +168,13 @@ function DayPanel({ day, index, event, t }: { day: EventDay; index: number; even
 
   return (
     <div>
-      <h3 className="text-xl font-bold text-[#222221] sm:text-2xl">
+      <h3 className="text-xl font-bold text-cw-ink sm:text-2xl">
         {dayTitle(t, index)} — {formatDayHeading(day.date)}
       </h3>
-      {day.summary && <p className="mt-2 max-w-3xl text-base text-[#4A4F53]">{day.summary}</p>}
+      {day.summary && <p className="mt-2 max-w-3xl text-base text-cw-muted">{day.summary}</p>}
 
       {(kinds.length > 0 || offset !== null) && (
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-[#4A4F53]">
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-cw-muted">
           {kinds.map((kind) => (
             <span key={kind} className="inline-flex items-center gap-1.5">
               <span className={`h-2.5 w-2.5 rounded-full ${kindStyle(kind).dot}`} aria-hidden />
@@ -182,7 +182,7 @@ function DayPanel({ day, index, event, t }: { day: EventDay; index: number; even
             </span>
           ))}
           {offset !== null && (
-            <span className="text-[#4A4F53]/80">
+            <span className="text-cw-muted">
               {t("events.timesIn").replace("{zone}", formatGmtOffset(offset))}
             </span>
           )}
@@ -190,7 +190,7 @@ function DayPanel({ day, index, event, t }: { day: EventDay; index: number; even
       )}
 
       {slots.length === 0 && (
-        <p className="mt-8 border border-dashed border-gray-300 bg-white px-6 py-10 text-center text-sm text-[#4A4F53]">
+        <p className="mt-8 border border-dashed border-gray-300 bg-white px-6 py-10 text-center text-sm text-cw-muted">
           {t("events.noSessions")}
         </p>
       )}
@@ -202,11 +202,11 @@ function DayPanel({ day, index, event, t }: { day: EventDay; index: number; even
             return (
               <li key={slot.key} className="grid gap-3 md:grid-cols-[150px_minmax(0,1fr)] md:gap-6">
                 <div className="md:pt-2">
-                  <p className="text-lg font-bold tabular-nums text-[#222221]">
+                  <p className="text-lg font-bold tabular-nums text-cw-ink">
                     {formatTimeRange(slot.startTime, slot.endTime)}
                   </p>
                   {visitor && (
-                    <p className="mt-0.5 text-xs tabular-nums text-[#4A4F53]/80">
+                    <p className="mt-0.5 text-xs tabular-nums text-cw-muted">
                       {visitor.range} {visitor.zone}
                       {visitor.dayShift
                         ? ` · ${t(visitor.dayShift > 0 ? "events.nextDay" : "events.previousDay")}`
@@ -242,15 +242,15 @@ export default function EventAgenda({ event, t }: { event: EventAnnouncement; t:
   const tabClass = (active: boolean) =>
     `shrink-0 border px-4 py-3 text-left transition ${
       active
-        ? "border-[#DA291C] bg-[#DA291C] text-white shadow-[0_4px_14px_rgba(218,41,28,0.25)]"
-        : "border-gray-200 bg-white text-[#222221] hover:border-[#DA291C]/50"
+        ? "border-cw-green bg-cw-green text-white shadow-[0_4px_14px_rgba(22,75,64,0.25)]"
+        : "border-cw-line bg-white text-cw-ink hover:border-cw-green/50"
     }`;
 
   return (
-    <section id="agenda" className="scroll-mt-28 bg-[#F7F7F5] px-4 py-16 sm:px-6 lg:px-8">
+    <section id="agenda" className="scroll-mt-40 bg-cw-paper px-4 py-16 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-3 h-1 w-10 bg-[#DA291C]" />
-        <h2 className="text-2xl font-bold uppercase tracking-wide text-[#222221] sm:text-3xl">{t("events.agenda")}</h2>
+        <div className="mb-3 h-1 w-10 bg-cw-red" />
+        <h2 className="text-2xl font-bold uppercase tracking-wide text-cw-ink sm:text-3xl">{t("events.agenda")}</h2>
 
         <div role="tablist" aria-label={t("events.agenda")} className="mt-8 flex gap-2 overflow-x-auto pb-2">
           {days.map((day, index) => {
@@ -265,7 +265,7 @@ export default function EventAgenda({ event, t }: { event: EventAnnouncement; t:
                 onClick={() => setSelected(day.id)}
                 className={tabClass(active)}
               >
-                <span className={`block text-[11px] font-semibold uppercase tracking-wider ${active ? "text-white/85" : "text-[#4A4F53]"}`}>
+                <span className={`block text-[11px] font-semibold uppercase tracking-wider ${active ? "text-white/85" : "text-cw-muted"}`}>
                   {tab.weekday} {tab.date}
                 </span>
                 <span className="mt-0.5 block text-sm font-bold">{day.theme || dayTitle(t, index)}</span>
@@ -289,8 +289,8 @@ export default function EventAgenda({ event, t }: { event: EventAnnouncement; t:
         <div role="tabpanel" className="mt-8">
           {activeId === HIGHLIGHTS_TAB ? (
             <div className="max-w-3xl">
-              <h3 className="text-xl font-bold text-[#222221] sm:text-2xl">{t("events.highlights")}</h3>
-              <Paragraphs text={highlights} className="mt-4 space-y-4 text-base leading-relaxed text-[#4A4F53]" />
+              <h3 className="text-xl font-bold text-cw-ink sm:text-2xl">{t("events.highlights")}</h3>
+              <Paragraphs text={highlights} className="mt-4 space-y-4 text-base leading-relaxed text-cw-muted" />
             </div>
           ) : activeDayIndex >= 0 ? (
             <DayPanel day={days[activeDayIndex]} index={activeDayIndex} event={event} t={t} />

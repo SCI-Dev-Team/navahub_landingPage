@@ -1,7 +1,7 @@
 import type { EventDay, EventDocument, EventDocumentItem, EventMentor, EventVideo } from "@/lib/events";
 
 export type Locale = "en" | "km";
-export type Dataset = "projects" | "events";
+export type Dataset = "projects" | "events" | "resources" | "actions";
 export type FieldType =
   | "text"
   | "number"
@@ -9,6 +9,8 @@ export type FieldType =
   | "string-array"
   | "date"
   | "time"
+  | "url"
+  | "lines"
   | "select"
   | "video"
   | "agenda"
@@ -97,6 +99,8 @@ export const UTC_OFFSET_OPTIONS: FieldOption[] = OFFSET_MINUTES.map((minutes) =>
 });
 
 export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
+  resources: [],
+  actions: [],
   projects: [
     { key: "title", label: "Title", type: "text", required: true },
     { key: "event", label: "Event", type: "text", required: true },
@@ -125,6 +129,15 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
   events: [
     { key: "title", label: "Title", type: "text", required: true, wide: true, group: "Basics" },
     {
+      key: "theme",
+      label: "Theme tag",
+      type: "text",
+      required: false,
+      placeholder: "e.g. Climate futures",
+      group: "Basics",
+      hint: "Short tag shown on programme cards.",
+    },
+    {
       key: "organisers",
       label: "Organisers (comma-separated)",
       type: "string-array",
@@ -132,7 +145,7 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
       placeholder: "Asian Development Bank, Save the Children",
       group: "Basics",
     },
-    { key: "image", label: "Image URL", type: "text", required: true, group: "Basics" },
+    { key: "image", label: "Image URL", type: "text", required: false, group: "Basics" },
     {
       key: "description",
       label: "Description",
@@ -150,6 +163,16 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
       required: false,
       group: "Date & time",
       hint: "Leave empty for a one-day event.",
+    },
+    {
+      key: "timeNote",
+      label: "Time note",
+      type: "text",
+      required: false,
+      wide: true,
+      placeholder: "e.g. Final timings to be confirmed",
+      group: "Date & time",
+      hint: "Optional. Shown instead of the times, e.g. while timings aren't confirmed.",
     },
     { key: "startTime", label: "Start time", type: "time", required: false, group: "Date & time" },
     { key: "endTime", label: "End time", type: "time", required: false, group: "Date & time" },
@@ -224,6 +247,56 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
       hint: "Optional. Once filled in, a \"Highlights\" tab appears next to the agenda, e.g. attendance and key outcomes.",
     },
     {
+      key: "access",
+      label: "Who can attend",
+      type: "text",
+      required: false,
+      wide: true,
+      placeholder: "e.g. Invitation only, or Registration with organiser confirmation",
+      group: "Participation",
+    },
+    {
+      key: "questions",
+      label: "Discussion focus (one question per line)",
+      type: "lines",
+      required: false,
+      group: "Participation",
+      hint: "Shown in the session details.",
+    },
+    {
+      key: "closed",
+      label: "Closed meeting",
+      type: "boolean",
+      required: false,
+      group: "Participation",
+      hint: "No public stream, viewing link or documents are offered.",
+    },
+    {
+      key: "featured",
+      label: "Show in the home page Programme spotlight",
+      type: "boolean",
+      required: false,
+      group: "Participation",
+    },
+    {
+      key: "agendaUrl",
+      label: "Agenda download link",
+      type: "url",
+      required: false,
+      placeholder: "https://…",
+      group: "Participation",
+      hint: "The session's Download Agenda button.",
+    },
+    {
+      key: "watchUrl",
+      label: "Viewing link",
+      type: "url",
+      required: false,
+      placeholder: "https://… (e.g. Zoom)",
+      group: "Video",
+      hint: "Optional link for the Watch page's Open Viewing Link button. A YouTube/Facebook livestream below is used if empty.",
+    },
+    {
       key: "livestreamUrl",
       label: "Livestream link",
       type: "video",
@@ -262,5 +335,61 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
   ],
 };
 
-export const DATASETS: Dataset[] = ["projects", "events"];
+DATASET_CONFIG.resources = [
+  { key: "title", label: "Title", type: "text", required: true, wide: true },
+  {
+    key: "type",
+    label: "Type",
+    type: "select",
+    required: true,
+    options: [
+      { value: "agenda", label: "Agenda" },
+      { value: "presentation", label: "Presentation" },
+      { value: "research", label: "Research & evidence" },
+      { value: "summary", label: "Session summary" },
+      { value: "children", label: "Children’s contribution" },
+      { value: "report", label: "Report" },
+    ],
+    placeholder: "Select a type",
+  },
+  {
+    key: "url",
+    label: "File link",
+    type: "url",
+    required: false,
+    placeholder: "https://…",
+    hint: "Leave empty until the file is published: visitors then see \"File not yet published\".",
+  },
+  { key: "description", label: "Description", type: "text", required: false, multiline: true },
+  { key: "source", label: "Source", type: "text", required: false, placeholder: "e.g. Children Week organising team" },
+  { key: "language", label: "Language", type: "text", required: false, placeholder: "e.g. English / Khmer" },
+];
+
+DATASET_CONFIG.actions = [
+  { key: "action", label: "Action", type: "text", required: true, wide: true },
+  { key: "organisation", label: "Responsible organisation", type: "text", required: false },
+  { key: "milestone", label: "Next milestone", type: "text", required: false },
+  {
+    key: "status",
+    label: "Status",
+    type: "select",
+    required: false,
+    options: [
+      { value: "planned", label: "Planned" },
+      { value: "in-progress", label: "In progress" },
+      { value: "completed", label: "Completed" },
+    ],
+    placeholder: "Select a status",
+  },
+];
+
+export const DATASETS: Dataset[] = ["events", "resources", "actions", "projects"];
+
+/** Names shown in the admin sidebar. */
+export const DATASET_LABELS: Record<Dataset, string> = {
+  events: "Events & sessions",
+  resources: "Resources",
+  actions: "Agreed actions",
+  projects: "Projects / NAVA-Thon finalists",
+};
 export const LOCALES: Locale[] = ["en", "km"];

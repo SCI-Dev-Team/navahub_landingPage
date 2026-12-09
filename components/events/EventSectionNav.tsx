@@ -29,7 +29,7 @@ export default function EventSectionNav({ sections }: { sections: { id: string; 
   }, [idsKey]);
 
   return (
-    <nav aria-label="Event sections" className="sticky top-16 z-30 border-y border-gray-200 bg-white/95 backdrop-blur-md">
+    <nav aria-label="Event sections" className="sticky top-[78px] z-30 min-[801px]:top-[94px] border-y border-cw-line bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8">
         {sections.map((section) => {
           const isActive = section.id === active;
@@ -39,7 +39,7 @@ export default function EventSectionNav({ sections }: { sections: { id: string; 
               href={`#${section.id}`}
               aria-current={isActive ? "true" : undefined}
               className={`shrink-0 border-b-2 px-4 py-3.5 text-sm font-semibold transition-colors ${
-                isActive ? "border-[#DA291C] text-[#DA291C]" : "border-transparent text-[#4A4F53] hover:text-[#222221]"
+                isActive ? "border-cw-green text-cw-green" : "border-transparent text-cw-muted hover:text-cw-ink"
               }`}
             >
               {section.label}

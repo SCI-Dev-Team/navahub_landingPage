@@ -1,10 +1,14 @@
 import type { Locale } from "@/lib/i18n";
 import type { EventAnnouncement } from "@/lib/events";
 import type { Project } from "@/lib/projects";
+import type { OutcomeAction, Resource, SiteSettings } from "@/lib/siteContent";
 
 export type ContentPayload = {
   projects: Project[];
   events: EventAnnouncement[];
+  resources: Resource[];
+  actions: OutcomeAction[];
+  settings: SiteSettings;
 };
 
 export type AdminEntry = {

@@ -36,12 +36,12 @@ type T = (key: string) => string;
 function InfoRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DA291C]/[0.08] text-[#DA291C]">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cw-mint text-cw-green">
         {icon}
       </div>
       <div className="min-w-0">
-        <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#4A4F53]/80">{label}</dt>
-        <dd className="mt-0.5 text-sm font-semibold leading-snug text-[#222221]">{children}</dd>
+        <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-cw-muted">{label}</dt>
+        <dd className="mt-0.5 text-sm font-semibold leading-snug text-cw-ink">{children}</dd>
       </div>
     </div>
   );
@@ -79,13 +79,13 @@ export default function EventDetail({
 
   return (
     <article className="bg-white">
-      <section id="overview" className="relative scroll-mt-28 overflow-hidden px-4 pb-16 pt-24 sm:px-6 sm:pt-28 lg:px-8">
-        <div className="pointer-events-none absolute -right-56 -top-56 h-[640px] w-[640px] rounded-full bg-[#DA291C]/[0.035]" />
+      <section id="overview" className="relative scroll-mt-40 overflow-hidden px-4 pb-16 pt-10 sm:px-6 sm:pt-12 lg:px-8">
+        <div className="pointer-events-none absolute -right-56 -top-56 h-[640px] w-[640px] rounded-full bg-cw-green/[0.04]" />
 
         <div className="relative mx-auto max-w-7xl">
           <Link
             href="/#events-announcement"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#4A4F53] transition hover:text-[#DA291C]"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-cw-muted transition hover:text-cw-green"
           >
             <HiArrowLeft className="h-4 w-4" />
             {t("events.backToEvents")}
@@ -100,20 +100,20 @@ export default function EventDetail({
               transition={{ duration: 0.45 }}
               className="lg:col-start-1 lg:row-start-1"
             >
-              <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.28em] text-[#DA291C]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#DA291C]" />
+              <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.28em] text-cw-red">
+                <span className="h-1.5 w-1.5 rounded-full bg-cw-red" />
                 {t("events.label")}
               </span>
-              <h1 className="mt-4 text-3xl font-black leading-[1.08] tracking-tight text-[#222221] sm:text-4xl lg:text-[46px]">
+              <h1 className="mt-4 text-3xl font-black leading-[1.08] tracking-tight text-cw-ink sm:text-4xl lg:text-[46px]">
                 {event.title}
               </h1>
               {organisers.length > 0 && (
-                <p className="mt-4 text-base text-[#4A4F53]">
+                <p className="mt-4 text-base text-cw-muted">
                   {t("events.organisedBy")}{" "}
-                  <span className="font-semibold text-[#222221]">{organisers.join(", ")}</span>
+                  <span className="font-semibold text-cw-ink">{organisers.join(", ")}</span>
                 </p>
               )}
-              <div className="mt-6 h-1 w-16 bg-[#DA291C]" />
+              <div className="mt-6 h-1 w-16 bg-cw-red" />
             </motion.div>
 
             <motion.div
@@ -132,12 +132,12 @@ export default function EventDetail({
 
               {event.description && (
                 <>
-                  <h2 className="mt-10 text-[11px] font-bold uppercase tracking-[0.24em] text-[#DA291C]">
+                  <h2 className="mt-10 text-[11px] font-bold uppercase tracking-[0.24em] text-cw-red">
                     {t("events.about")}
                   </h2>
                   <Paragraphs
                     text={event.description}
-                    className="mt-4 max-w-3xl space-y-4 text-base leading-relaxed text-[#4A4F53] sm:text-lg"
+                    className="mt-4 max-w-3xl space-y-4 text-base leading-relaxed text-cw-muted sm:text-lg"
                   />
                 </>
               )}
@@ -150,10 +150,10 @@ export default function EventDetail({
               transition={{ duration: 0.45, delay: 0.1 }}
               className="lg:col-start-2 lg:row-span-2 lg:row-start-1"
             >
-              <div className="border border-gray-200/80 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.09)] lg:sticky lg:top-24">
-                <div className="h-[3px] bg-[#DA291C]" />
+              <div className="border border-cw-line/80 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.09)] lg:sticky lg:top-24">
+                <div className="h-[3px] bg-cw-green" />
                 <div className="p-6 sm:p-7">
-                  <h2 className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#DA291C]">
+                  <h2 className="text-[11px] font-bold uppercase tracking-[0.24em] text-cw-red">
                     {t("events.details")}
                   </h2>
                   <dl className="mt-5 space-y-4">
@@ -168,7 +168,7 @@ export default function EventDetail({
                           {offset !== null ? ` (${formatGmtOffset(offset)})` : ""}
                         </span>
                         {visitor && (
-                          <span className="mt-1 block text-xs font-medium text-[#4A4F53]">
+                          <span className="mt-1 block text-xs font-medium text-cw-muted">
                             {t("events.yourTime")}:{" "}
                             <span className="tabular-nums">
                               {visitor.range} ({visitor.zone})
@@ -189,7 +189,7 @@ export default function EventDetail({
                             href={event.mapLink}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="mt-1 flex w-fit items-center gap-1 text-xs font-semibold text-[#DA291C] hover:text-[#A51414]"
+                            className="mt-1 flex w-fit items-center gap-1 text-xs font-semibold text-cw-green hover:text-cw-deep"
                           >
                             {t("events.viewMap")}
                             <HiArrowTopRightOnSquare className="h-3.5 w-3.5" />
@@ -226,7 +226,7 @@ export default function EventDetail({
                   {registerHref && (
                     <a
                       href={registerHref}
-                      className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#DA291C] px-5 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(218,41,28,0.28)] transition-all hover:bg-[#A51414] active:scale-[0.98]"
+                      className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-cw-green px-5 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(22,75,64,0.25)] transition-all hover:bg-cw-deep active:scale-[0.98]"
                     >
                       {t("events.register")}
                       <HiArrowRight className="h-4 w-4" />

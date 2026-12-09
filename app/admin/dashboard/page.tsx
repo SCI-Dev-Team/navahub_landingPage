@@ -7,6 +7,7 @@ import { clientAuth } from "@/lib/firebaseClient";
 import {
   DATASET_CONFIG,
   DATASETS,
+  DATASET_LABELS,
   LOCALES,
   STRUCTURED_FIELD_TYPES,
   type Dataset,
@@ -54,6 +55,8 @@ function isSharedField(field: FieldConfig): boolean {
     field.type === "date" ||
     field.type === "time" ||
     field.type === "select" ||
+    field.type === "url" ||
+    field.type === "boolean" ||
     field.type === "video" ||
     isStructured(field) ||
     field.type === "number" ||
@@ -71,6 +74,8 @@ function formatCellValue(field: FieldConfig, raw: unknown): string {
   if (field.type === "date") return toIsoDateInput(raw);
   if (field.type === "boolean") return raw === true ? "Yes" : "No";
   if (field.type === "string-array") return Array.isArray(raw) ? raw.join(", ") : "";
+  if (field.type === "lines") return Array.isArray(raw) ? raw.join("; ") : "";
+  if (field.type === "select") return field.options?.find((o) => o.value === raw)?.label ?? String(raw);
   if (typeof raw === "number") return String(raw);
   return typeof raw === "string" ? raw : String(raw);
 }
@@ -157,21 +162,29 @@ function FieldInput({
     );
   }
 
-  if (field.multiline) {
+  if (field.multiline || field.type === "lines") {
     return (
       <textarea
         required={required}
         value={text}
         placeholder={field.placeholder}
         onChange={(event) => onChange(field.key, event.target.value)}
-        rows={5}
+        rows={field.type === "lines" ? 3 : 5}
         className={`${inputClass} resize-y`}
       />
     );
   }
 
   const inputType =
-    field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "time" ? "time" : "text";
+    field.type === "number"
+      ? "number"
+      : field.type === "date"
+        ? "date"
+        : field.type === "time"
+          ? "time"
+          : field.type === "url"
+            ? "url"
+            : "text";
   return (
     <input
       type={inputType}
@@ -244,7 +257,7 @@ export default function AdminDashboardPage() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
 
-  const [dataset, setDataset] = useState<Dataset>("projects");
+  const [dataset, setDataset] = useState<Dataset>("events");
   const [locale, setLocale] = useState<Locale>("en");
   const [entries, setEntries] = useState<AdminEntry[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
@@ -253,12 +266,12 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AdminEntry | null>(null);
   const [values, setValues] = useState<FieldValues>(() =>
-    defaultValues(DATASET_CONFIG.projects),
+    defaultValues(DATASET_CONFIG.events),
   );
   // Optional Khmer version when creating/editing an entry in English.
   const [addKhmer, setAddKhmer] = useState(false);
   const [kmValues, setKmValues] = useState<FieldValues>(() =>
-    defaultValues(DATASET_CONFIG.projects),
+    defaultValues(DATASET_CONFIG.events),
   );
   // Doc id of the existing Khmer translation when editing (null = none yet → will create).
   const [kmDocId, setKmDocId] = useState<string | null>(null);
@@ -277,6 +290,8 @@ export default function AdminDashboardPage() {
     const columnKeys: Record<string, string[]> = {
       projects: ["title", "event", "team", "externalLink"],
       events: ["title", "date", "location"],
+      resources: ["title", "type", "url"],
+      actions: ["action", "organisation", "status"],
     };
     const keys = columnKeys[dataset] ?? ["title"];
     return fields.filter((field) => keys.includes(field.key));
@@ -357,6 +372,8 @@ export default function AdminDashboardPage() {
         acc[field.key] = raw === true;
       } else if (field.type === "string-array") {
         acc[field.key] = Array.isArray(raw) ? raw.join(", ") : "";
+      } else if (field.type === "lines") {
+        acc[field.key] = Array.isArray(raw) ? raw.join("\n") : "";
       } else if (typeof raw === "number") {
         acc[field.key] = String(raw);
       } else {
@@ -513,13 +530,13 @@ export default function AdminDashboardPage() {
                       key={item}
                       type="button"
                       onClick={() => handleDatasetChange(item)}
-                      className={`w-full rounded-xl border px-3 py-2.5 text-left text-sm font-medium capitalize transition ${
+                      className={`w-full rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
                         isActive
                           ? "border-[#DA291C] bg-[#DA291C] text-white shadow-sm"
                           : "border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 hover:bg-neutral-50"
                       }`}
                     >
-                      {item}
+                      {DATASET_LABELS[item]}
                     </button>
                   );
                 })}
@@ -533,6 +550,13 @@ export default function AdminDashboardPage() {
                   className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50"
                 >
                   Form Builder
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/admin/dashboard/settings")}
+                  className="mt-2 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50"
+                >
+                  Site settings
                 </button>
               </div>
             </div>
@@ -788,9 +812,9 @@ export default function AdminDashboardPage() {
             <p className="mt-2 text-sm text-neutral-600">
               Are you sure you want to delete{" "}
               <span className="font-semibold text-neutral-900">
-                {String(pendingDelete.values.title ?? pendingDelete.values.event ?? "this record")}
+                {String(pendingDelete.values.title ?? pendingDelete.values.action ?? pendingDelete.values.event ?? "this record")}
               </span>
-              ? This action cannot be undone.
+              ? Both the English and Khmer versions will be removed. This action cannot be undone.
             </p>
             <div className="mt-5 flex items-center justify-end gap-2">
               <button

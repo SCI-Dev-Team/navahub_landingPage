@@ -117,4 +117,24 @@ export type EventAnnouncement = {
   /** YouTube or Facebook live link, shown at the top of the event page */
   livestreamUrl?: string;
   videos?: EventVideo[];
+
+  // Programme (Children Week session) details.
+  /** Short theme tag, e.g. "Climate futures" */
+  theme?: string;
+  /** Who can attend, e.g. "Invitation only" */
+  access?: string;
+  /** Free-text timing shown instead of times, e.g. "Final timings to be confirmed" */
+  timeNote?: string;
+  /** "Discussion focus" questions */
+  questions?: string[];
+  /** Closed meeting: no public stream, viewing link or documents */
+  closed?: boolean;
+  /** Shown in the home page's Programme spotlight */
+  featured?: boolean;
+  /** "Download Agenda" link */
+  agendaUrl?: string;
+  /** Any viewing link (e.g. Zoom), in addition to the embedded livestream */
+  watchUrl?: string;
+  /** Stable key set when content is imported (e.g. "creative"), used by page links; not edited in the admin */
+  key?: string;
 };

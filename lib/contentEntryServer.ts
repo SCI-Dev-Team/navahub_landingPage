@@ -2,6 +2,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { DATASET_CONFIG, type Dataset, type FieldConfig, type Locale } from "@/lib/dataAdmin";
 import { MEDIA_PATH_RE } from "@/lib/media";
 import { parseVideoUrl } from "@/lib/videoEmbed";
+import { isSafeLink } from "@/lib/siteContent";
 import {
   EVENT_SESSION_KINDS,
   type EventDay,
@@ -251,6 +252,28 @@ export function coerceFieldValue(field: FieldConfig, raw: unknown): unknown {
       throw new Error(`"${field.label}" must be a valid date.`);
     }
     return timestampFromIso(source);
+  }
+
+  if (field.type === "url") {
+    const value = cleanText(raw, 2000);
+    if (!value) {
+      if (field.required) throw new Error(`"${field.label}" is required.`);
+      return "";
+    }
+    if (!isSafeLink(value)) {
+      throw new Error(`"${field.label}" must start with https:// (or be a link on this site, starting with /).`);
+    }
+    return value;
+  }
+
+  if (field.type === "lines") {
+    const lines = (typeof raw === "string" ? raw : Array.isArray(raw) ? raw.join("\n") : "")
+      .split(/\r?\n/)
+      .map((line) => line.trim().slice(0, 300))
+      .filter(Boolean);
+    if (lines.length > 20) throw new Error(`"${field.label}" can have at most 20 lines.`);
+    if (field.required && lines.length === 0) throw new Error(`"${field.label}" is required.`);
+    return lines;
   }
 
   if (field.type === "time") {

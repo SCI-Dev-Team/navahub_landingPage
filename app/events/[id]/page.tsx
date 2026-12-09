@@ -70,21 +70,21 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   if (!state || state.key !== key) {
     return (
-      <div className="flex min-h-[70vh] items-center justify-center pt-24">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#DA291C] border-t-transparent" />
+      <div className="flex min-h-[70vh] items-center justify-center pt-10">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-cw-green border-t-transparent" />
       </div>
     );
   }
 
   if (state.status !== "ready" || !state.event) {
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 px-4 pt-24 text-center">
-        <p className="text-lg font-semibold text-[#222221]">
+      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 px-4 pt-10 text-center">
+        <p className="text-lg font-semibold text-cw-ink">
           {state.status === "error" ? t("events.loadError") : t("events.notFound")}
         </p>
         <Link
           href="/#events-announcement"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#DA291C] hover:text-[#A51414]"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-cw-green hover:text-cw-deep"
         >
           <HiArrowLeft className="h-4 w-4" />
           {t("events.backToEvents")}

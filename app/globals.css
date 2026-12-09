@@ -1,49 +1,41 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #222221;
-  --brand: #DA291C;
-  --brand-dark: #A51414;
+/* `km:` styles apply when the page is in Khmer (html.locale-km). */
+@custom-variant km (&:where(.locale-km *));
+
+/* Children Week 2026 design tokens (deep green + cream, Save the Children red as the accent). */
+@theme inline {
+  --color-cw-red: #da291c;
+  --color-cw-red-dark: #a51414;
+  --color-cw-ink: #172e2a;
+  --color-cw-green: #164b40;
+  --color-cw-deep: #12382f;
+  --color-cw-muted: #60706a;
+  --color-cw-line: #dce4df;
+  --color-cw-paper: #f5f7f3;
+  --color-cw-mint: #eaf0e8;
+  --color-cw-sage: #e8eee5;
+  --color-cw-gold: #e99f18;
+  --font-sans: var(--font-dm-sans), var(--font-noto-khmer), "Segoe UI", sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-lato);
-  --font-mono: var(--font-lato);
-  --font-display: var(--font-oswald);
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-lato), "Segoe UI", sans-serif;
+  font-family: var(--font-dm-sans), var(--font-noto-khmer), "Segoe UI", sans-serif;
+  line-height: 1.65;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  scroll-behavior: smooth;
 }
 
-/* Brand guideline: Oswald for all headlines (English only) */
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-oswald), "Arial", sans-serif;
-  letter-spacing: 0.01em;
-}
-
-/* Khmer locale: Kantumruy Pro for headings, Google Sans for body text */
+/* Khmer: Noto Sans Khmer first, with taller lines for stacked vowel signs. */
 html.locale-km body {
-  font-family: var(--font-google-sans), "Segoe UI", sans-serif;
-}
-
-html.locale-km h1,
-html.locale-km h2,
-html.locale-km h3,
-html.locale-km h4,
-html.locale-km h5,
-html.locale-km h6 {
-  font-family: var(--font-kantumruy-pro), var(--font-google-sans), sans-serif;
-  letter-spacing: 0;
+  font-family: var(--font-noto-khmer), var(--font-dm-sans), sans-serif;
+  line-height: 1.9;
 }
 
 /* Letter-spacing pulls Khmer vowel signs away from their consonants, so drop the
@@ -52,67 +44,23 @@ html.locale-km [class*="tracking-"] {
   letter-spacing: 0;
 }
 
-@keyframes blob {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33%       { transform: translate(30px, -20px) scale(1.05); }
-  66%       { transform: translate(-20px, 20px) scale(0.95); }
+/* Visible keyboard focus everywhere. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--color-cw-gold);
+  outline-offset: 4px;
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0px); }
-  50%       { transform: translateY(-12px); }
+dialog::backdrop {
+  background: rgb(11 33 28 / 0.8);
 }
 
-@keyframes shimmer {
-  0%   { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-
-@keyframes gradientShift {
-  0%, 100% { background-position: 0% 50%; }
-  50%       { background-position: 100% 50%; }
-}
-
-@keyframes heroZoom {
-  0% { transform: scale(1); }
-  100% { transform: scale(1.08); }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(204, 0, 0, 0.25); }
-  50% { box-shadow: 0 0 0 12px rgba(204, 0, 0, 0); }
-}
-
-.animate-blob {
-  animation: blob 8s ease-in-out infinite;
-}
-
-.animate-blob-delay {
-  animation: blob 10s ease-in-out infinite 2s;
-}
-
-.animate-float {
-  animation: float 4s ease-in-out infinite;
-}
-
-.animate-gradient {
-  background-size: 200% 200%;
-  animation: gradientShift 5s ease infinite;
-}
-
-.shimmer-text {
-  background: linear-gradient(90deg, #DA291C, #ff4444, #DA291C);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 3s linear infinite;
-}
-
-.animate-hero-zoom {
-  animation: heroZoom 18s ease-in-out infinite alternate;
-}
-
-.pulse-glow {
-  animation: pulseGlow 2.2s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
