@@ -84,7 +84,7 @@ export default function EventDetail({
 
         <div className="relative mx-auto max-w-7xl">
           <Link
-            href="/#events-announcement"
+            href="/programme"
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-cw-muted transition hover:text-cw-green"
           >
             <HiArrowLeft className="h-4 w-4" />

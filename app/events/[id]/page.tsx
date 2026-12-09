@@ -83,7 +83,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
           {state.status === "error" ? t("events.loadError") : t("events.notFound")}
         </p>
         <Link
-          href="/#events-announcement"
+          href="/programme"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-cw-green hover:text-cw-deep"
         >
           <HiArrowLeft className="h-4 w-4" />
