@@ -16,6 +16,7 @@ function withEnglishFallback(km: ContentPayload, en: ContentPayload): ContentPay
     events: merge(km.events, en.events),
     resources: merge(km.resources, en.resources),
     actions: merge(km.actions, en.actions),
+    artworks: merge(km.artworks ?? [], en.artworks ?? []),
     settings: km.settings,
   };
 }

@@ -5,6 +5,7 @@ import "./globals.css";
 import { I18nProvider } from "@/components/I18nProvider";
 import SiteChrome from "@/components/SiteChrome";
 import ToastProvider from "@/components/ToastProvider";
+import { readPageCopy } from "@/lib/pageContentServer";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -20,13 +21,17 @@ const notoKhmer = Noto_Sans_Khmer({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Children Week 2026 · Cambodia",
-  description:
-    "Children Week 2026 Cambodia — programme, livestreams, resources and children's voices. សប្តាហ៍កុមារ ២០២៦",
-};
+// Title and description come from Admin → Page content → Site-wide (English).
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await readPageCopy("site");
+  const text = (key: string) => {
+    const value = site?.en[key];
+    return typeof value === "string" && value.trim() ? value : undefined;
+  };
+  return { title: text("metaTitle") ?? text("footerTitle"), description: text("metaDescription") };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -35,7 +40,7 @@ export default function RootLayout({
     <html lang="en" className={`${dmSans.variable} ${notoKhmer.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-white text-cw-ink">
         <I18nProvider>
-          <SiteChrome>{children}</SiteChrome>
+          <SiteChrome site={await readPageCopy("site")}>{children}</SiteChrome>
           <ToastProvider />
         </I18nProvider>
       </body>

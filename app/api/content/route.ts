@@ -5,7 +5,7 @@ import { readSiteSettings } from "@/lib/siteSettingsServer";
 
 export const runtime = "nodejs";
 
-const PUBLIC_COLLECTIONS = ["projects", "events", "resources", "actions"] as const;
+const PUBLIC_COLLECTIONS = ["projects", "events", "resources", "actions", "artworks"] as const;
 
 // Firestore Timestamps become ISO strings, which the site's date helpers (toJsDate) read.
 function toPlain(value: unknown): unknown {
@@ -23,7 +23,7 @@ function byId(a: Record<string, unknown>, b: Record<string, unknown>) {
 
 /**
  * GET /api/content?locale=en|km
- * Public endpoint – the site's projects, events, resources and agreed actions for one
+ * Public endpoint – the site's projects, events, resources, agreed actions and artworks for one
  * language, plus the site-wide settings (contacts and links).
  * Read with the Admin SDK so Firestore itself can stay closed to browsers. No auth.
  */
@@ -44,9 +44,9 @@ export async function GET(request: Request) {
       ),
       readSiteSettings(),
     ]);
-    const [projects, events, resources, actions] = lists;
+    const [projects, events, resources, actions, artworks] = lists;
     return NextResponse.json(
-      { projects, events, resources, actions, settings },
+      { projects, events, resources, actions, artworks, settings },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

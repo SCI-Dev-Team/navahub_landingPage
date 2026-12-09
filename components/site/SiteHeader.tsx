@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
+import { usePageCopy } from "@/components/site/usePageCopy";
+import type { PageDoc } from "@/lib/pageContent";
 
 export const NAV_LINKS: { href: string; en: string; km: string }[] = [
   { href: "/", en: "Home", km: "ទំព័រដើម" },
@@ -20,9 +22,17 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`) || (href === "/programme" && pathname.startsWith("/events/"));
 }
 
-export default function SiteHeader() {
+/** "Children Week 2026" → ["CHILDREN WEEK", "2026"]: the year is shown in bold. */
+function brandParts(name: string): [string, string] {
+  const match = name.trim().match(/^(.*?)\s*(\d{4})$/);
+  return match ? [match[1].toUpperCase(), match[2]] : [name.trim().toUpperCase(), ""];
+}
+
+export default function SiteHeader({ site }: { site: PageDoc | null }) {
   const pathname = usePathname();
   const { locale, setLocale, tx } = useI18n();
+  const c = usePageCopy("site", site);
+  const [brand, year] = brandParts(c.text("brandName"));
   // The open menu belongs to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const menuOpen = openOn === pathname;
@@ -34,10 +44,8 @@ export default function SiteHeader() {
           ✳
         </span>
         <span className="text-[13px] min-[801px]:text-[12px] min-[1101px]:text-[15px]">
-          CHILDREN WEEK <b>2026</b>
-          <small className="mt-1.5 block text-[10px] tracking-[1.4px] text-cw-muted min-[801px]:text-[11px]">
-            សប្តាហ៍កុមារ · CAMBODIA
-          </small>
+          {brand} {year && <b>{year}</b>}
+          <small className="mt-1.5 block text-[10px] tracking-[1.4px] text-cw-muted min-[801px]:text-[11px]">{c.text("brandSub")}</small>
         </span>
       </Link>
 

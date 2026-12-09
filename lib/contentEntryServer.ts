@@ -254,6 +254,18 @@ export function coerceFieldValue(field: FieldConfig, raw: unknown): unknown {
     return timestampFromIso(source);
   }
 
+  if (field.type === "image") {
+    const value = cleanText(raw, 2000);
+    if (!value) {
+      if (field.required) throw new Error(`"${field.label}" is required.`);
+      return "";
+    }
+    if (!isSafeLink(value)) {
+      throw new Error(`"${field.label}" must be an uploaded photo, an https:// link, or a path on this site starting with /.`);
+    }
+    return value;
+  }
+
   if (field.type === "url") {
     const value = cleanText(raw, 2000);
     if (!value) {

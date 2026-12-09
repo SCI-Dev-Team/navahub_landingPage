@@ -32,6 +32,7 @@ import EventAgendaEditor from "@/components/admin/EventAgendaEditor";
 import EventMentorsEditor from "@/components/admin/EventMentorsEditor";
 import { DocumentItemsEditor, DownloadsEditor } from "@/components/admin/EventDocumentsEditor";
 import { VideoLinkInput, VideosEditor } from "@/components/admin/EventVideoFields";
+import ImageField from "@/components/admin/ImageField";
 
 const PIN_SESSION_KEY = "navahub_pin_verified";
 
@@ -127,6 +128,10 @@ function FieldInput({
     return <VideosEditor videos={list as EventVideo[]} onChange={(videos) => onChange(field.key, videos)} />;
   }
 
+  if (field.type === "image") {
+    return <ImageField value={text} required={required} placeholder={field.placeholder} onChange={(v) => onChange(field.key, v)} />;
+  }
+
   if (field.type === "video") {
     return <VideoLinkInput value={text} placeholder={field.placeholder} onChange={(v) => onChange(field.key, v)} />;
   }
@@ -215,7 +220,7 @@ function FieldInputs({
         const structured = isStructured(field);
         const isWide = field.wide || field.multiline || structured;
         // List editors have their own inputs, so they can't sit inside a <label>.
-        const Wrapper = structured || field.type === "video" ? "div" : "label";
+        const Wrapper = structured || field.type === "video" || field.type === "image" ? "div" : "label";
         // "Agenda" and "Mentors" are already named by their group heading.
         const showLabel = field.label !== field.group;
         return (
@@ -292,6 +297,7 @@ export default function AdminDashboardPage() {
       events: ["title", "date", "location"],
       resources: ["title", "type", "url"],
       actions: ["action", "organisation", "status"],
+      artworks: ["title", "artist"],
     };
     const keys = columnKeys[dataset] ?? ["title"];
     return fields.filter((field) => keys.includes(field.key));
@@ -550,6 +556,13 @@ export default function AdminDashboardPage() {
                   className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50"
                 >
                   Form Builder
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/admin/dashboard/pages")}
+                  className="mt-2 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50"
+                >
+                  Page content
                 </button>
                 <button
                   type="button"

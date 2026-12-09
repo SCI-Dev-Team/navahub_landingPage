@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
 import { isSafeLink } from "@/lib/siteContent";
 
+/** True when there is nothing to show (empty text from the CMS). */
+function blank(children: React.ReactNode): boolean {
+  return children === null || children === undefined || children === false || (typeof children === "string" && children.trim() === "");
+}
+
 export function Wrap({ children, className = "", id }: { children: React.ReactNode; className?: string; id?: string }) {
   return (
     <div id={id} className={`mx-auto max-w-[1200px] px-[23px] py-[45px] md:px-8 md:py-[70px] ${className}`}>
@@ -14,10 +19,12 @@ export function Wrap({ children, className = "", id }: { children: React.ReactNo
 }
 
 export function Eyebrow({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  if (blank(children)) return null;
   return <div className={`text-[13px] font-bold uppercase tracking-[2px] text-cw-red ${className}`}>{children}</div>;
 }
 
 export function H1({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  if (blank(children)) return null;
   return (
     <h1
       className={`mb-[25px] mt-5 max-w-[650px] text-[clamp(40px,4.3vw,65px)] font-bold leading-[1.12] tracking-[-1px] md:tracking-[-2px] km:text-[clamp(32px,3.3vw,49px)] km:leading-[1.55] ${className}`}
@@ -28,6 +35,7 @@ export function H1({ children, className = "" }: { children: React.ReactNode; cl
 }
 
 export function H2({ children, className = "", id }: { children: React.ReactNode; className?: string; id?: string }) {
+  if (blank(children)) return null;
   return (
     <h2
       id={id}
@@ -39,14 +47,17 @@ export function H2({ children, className = "", id }: { children: React.ReactNode
 }
 
 export function H3({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  if (blank(children)) return null;
   return <h3 className={`my-3 text-[21px] font-bold leading-[1.4] ${className}`}>{children}</h3>;
 }
 
 export function Lead({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  if (blank(children)) return null;
   return <p className={`mb-5 max-w-[750px] text-[18px] text-cw-muted ${className}`}>{children}</p>;
 }
 
 export function Subtle({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  if (blank(children)) return null;
   return <p className={`mb-5 text-[14px] text-cw-muted ${className}`}>{children}</p>;
 }
 
@@ -150,15 +161,24 @@ export function Tag({ children, className = "" }: { children: React.ReactNode; c
 export const cardLinkClass =
   "inline-block border-0 bg-transparent p-0 text-[14px] font-bold text-cw-green underline underline-offset-[5px] hover:text-cw-deep";
 
-export function CardLink({ href, children }: { href: string; children: React.ReactNode }) {
+/** Underlined text link; links to other sites open in a new tab. */
+export function CardLink({ href, children, className = "" }: { href: string; children: React.ReactNode; className?: string }) {
+  if (!href.startsWith("/")) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={`${cardLinkClass} ${className}`}>
+        {children}
+      </a>
+    );
+  }
   return (
-    <Link href={href} className={cardLinkClass}>
+    <Link href={href} className={`${cardLinkClass} ${className}`}>
       {children}
     </Link>
   );
 }
 
 export function Notice({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  if (blank(children)) return null;
   return (
     <div className={`my-[25px] border-l-[3px] border-[#c78c22] bg-[#fff8e8] px-[22px] py-[18px] text-[14px] text-[#705222] ${className}`}>
       {children}
@@ -168,6 +188,7 @@ export function Notice({ children, className = "" }: { children: React.ReactNode
 
 /** List with the red ✳ marker and thin dividers. */
 export function StarList({ items }: { items: string[] }) {
+  if (items.length === 0) return null;
   return (
     <ul className="m-0 list-none p-0">
       {items.map((item) => (
@@ -199,6 +220,20 @@ export function SectionHead({ eyebrow, title, aside }: { eyebrow: string; title:
       </div>
       {aside ? <div className="mt-[15px] max-w-[520px] text-cw-muted md:mt-0 [&_p]:m-0">{aside}</div> : null}
     </div>
+  );
+}
+
+/** Multi-paragraph text from the CMS: blank lines separate paragraphs, single newlines break lines. */
+export function Paras({ text, className = "mb-5" }: { text: string; className?: string }) {
+  const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return (
+    <>
+      {paragraphs.map((paragraph, i) => (
+        <p key={i} className={`whitespace-pre-line ${className}`}>
+          {paragraph}
+        </p>
+      ))}
+    </>
   );
 }
 

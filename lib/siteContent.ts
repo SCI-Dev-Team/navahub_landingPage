@@ -35,6 +35,15 @@ export const ACTION_STATUS_LABELS: Record<ActionStatus, [string, string]> = {
   completed: ["Completed", "បានបញ្ចប់"],
 };
 
+/** One drawing in the Children’s Voices gallery (Admin → Artwork gallery). */
+export type Artwork = {
+  id: number;
+  title: string;
+  artist: string;
+  image: string;
+  description: string;
+};
+
 /** One row of the Outcomes "Agreed actions & progress" table. */
 export type OutcomeAction = {
   id: number;

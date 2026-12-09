@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
+import { usePageCopy } from "@/components/site/usePageCopy";
+import type { PageDoc } from "@/lib/pageContent";
 
-export default function SiteFooter() {
+export default function SiteFooter({ site }: { site: PageDoc | null }) {
   const { tx } = useI18n();
+  const c = usePageCopy("site", site);
   const linkClass = "mb-[9px] block text-[14px] text-white no-underline hover:underline";
 
   return (
@@ -12,13 +15,9 @@ export default function SiteFooter() {
       <div className="mx-auto max-w-[1200px] px-[23px] pb-[30px] pt-[45px] md:px-8">
         <div className="grid gap-5 md:grid-cols-[2fr_1fr_1fr] md:gap-10">
           <div>
-            <h3 className="my-3 text-[21px] font-bold">{tx("Children Week 2026", "សប្តាហ៍កុមារ ២០២៦")}</h3>
-            <p className="mb-5 text-[#b9cdc2]">
-              {tx("Safe, Resilient Futures for Every Child", "អនាគតប្រកបដោយសុវត្ថិភាព និងភាពធន់សម្រាប់កុមារគ្រប់រូប")}
-            </p>
-            <small className="text-[#b9cdc2]">
-              {tx("5–11 December · Phnom Penh, Cambodia", "៥–១១ ធ្នូ · រាជធានីភ្នំពេញ កម្ពុជា")}
-            </small>
+            <h3 className="my-3 text-[21px] font-bold">{c.text("footerTitle")}</h3>
+            {c.text("footerTagline") && <p className="mb-5 text-[#b9cdc2]">{c.text("footerTagline")}</p>}
+            <small className="text-[#b9cdc2]">{c.text("footerDates")}</small>
           </div>
           <div>
             <h3 className="my-3 text-[21px] font-bold">{tx("Explore", "ស្វែងយល់")}</h3>
@@ -34,8 +33,8 @@ export default function SiteFooter() {
           </div>
         </div>
         <div className="mt-[35px] flex flex-col justify-between gap-[15px] border-t border-[#406052] pt-5 text-[12px] md:flex-row">
-          <span>Save the Children Cambodia · Children Week 2026</span>
-          <span>{tx("Unconfirmed details and links are clearly labelled.", "ព័ត៌មាន និងតំណដែលមិនទាន់បញ្ជាក់ ត្រូវបានដាក់ស្លាកច្បាស់លាស់។")}</span>
+          <span>{c.text("footerCredit")}</span>
+          <span>{c.text("footerNote")}</span>
         </div>
       </div>
     </footer>

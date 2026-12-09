@@ -1,7 +1,7 @@
 import type { EventDay, EventDocument, EventDocumentItem, EventMentor, EventVideo } from "@/lib/events";
 
 export type Locale = "en" | "km";
-export type Dataset = "projects" | "events" | "resources" | "actions";
+export type Dataset = "projects" | "events" | "resources" | "actions" | "artworks";
 export type FieldType =
   | "text"
   | "number"
@@ -10,6 +10,7 @@ export type FieldType =
   | "date"
   | "time"
   | "url"
+  | "image"
   | "lines"
   | "select"
   | "video"
@@ -101,6 +102,7 @@ export const UTC_OFFSET_OPTIONS: FieldOption[] = OFFSET_MINUTES.map((minutes) =>
 export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
   resources: [],
   actions: [],
+  artworks: [],
   projects: [
     { key: "title", label: "Title", type: "text", required: true },
     { key: "event", label: "Event", type: "text", required: true },
@@ -115,7 +117,7 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
       required: true,
       placeholder: "IoT, Water, Next.js",
     },
-    { key: "image", label: "Image URL", type: "text", required: true },
+    { key: "image", label: "Image", type: "image", required: true },
     {
       key: "externalLink",
       label: "External Link",
@@ -145,7 +147,7 @@ export const DATASET_CONFIG: Record<Dataset, FieldConfig[]> = {
       placeholder: "Asian Development Bank, Save the Children",
       group: "Basics",
     },
-    { key: "image", label: "Image URL", type: "text", required: false, group: "Basics" },
+    { key: "image", label: "Image", type: "image", required: false, group: "Basics" },
     {
       key: "description",
       label: "Description",
@@ -383,13 +385,21 @@ DATASET_CONFIG.actions = [
   },
 ];
 
-export const DATASETS: Dataset[] = ["events", "resources", "actions", "projects"];
+DATASET_CONFIG.artworks = [
+  { key: "title", label: "Artwork title", type: "text", required: true },
+  { key: "artist", label: "Attribution (only as permitted)", type: "text", required: false, placeholder: "e.g. Grade 5, Phnom Penh" },
+  { key: "image", label: "Image", type: "image", required: false, wide: true },
+  { key: "description", label: "The child’s explanation", type: "text", required: false, multiline: true },
+];
+
+export const DATASETS: Dataset[] = ["events", "resources", "actions", "artworks", "projects"];
 
 /** Names shown in the admin sidebar. */
 export const DATASET_LABELS: Record<Dataset, string> = {
   events: "Events & sessions",
   resources: "Resources",
   actions: "Agreed actions",
+  artworks: "Artwork gallery",
   projects: "Projects / NAVA-Thon finalists",
 };
 export const LOCALES: Locale[] = ["en", "km"];
